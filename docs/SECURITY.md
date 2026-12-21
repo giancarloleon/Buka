@@ -48,6 +48,14 @@ Tests: `tenants.rs::admin_can_update_but_employee_cannot`, `revoking_membership_
 `each_owner_only_sees_their_own_tenant`, `row_level_security_blocks_cross_tenant_access`,
 `register_rejects_unknown_business_type_and_extra_fields`, `authz.rs::permission_matrix`.
 
+## Integridad de las reservas
+- Sin reservas dobles ni con peticiones simultáneas: restricción `EXCLUDE` en PostgreSQL.
+  Tests: `concurrent_requests_for_the_same_slot_produce_one_booking`,
+  `database_constraint_rejects_concurrent_overlaps`.
+- Cambios de estado y reprogramaciones bloquean la fila (`SELECT … FOR UPDATE`).
+- **Limitación conocida:** todos los roles pueden gestionar todas las reservas de su empresa. Restringir a
+  un empleado a las suyas requiere enlazar empleado ↔ cuenta (pendiente, con invitaciones).
+
 ## Abuso
 - Rate limiting por IP en registro, login y recuperación de contraseña: ráfaga de 10, una petición más cada 6 s.
   Devuelve 429 con `Retry-After`. Test: `login_is_rate_limited_per_ip`.

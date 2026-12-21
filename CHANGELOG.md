@@ -4,6 +4,21 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F3.4 Reservas y clientes
+- Clientes por empresa con búsqueda, ficha e historial.
+- Reservas desde el panel: hora libre o manual, empleado concreto o "cualquiera", cliente existente o nuevo.
+- Sin reservas solapadas, ni con peticiones simultáneas (restricción `EXCLUDE` en PostgreSQL).
+- La disponibilidad descuenta las reservas activas con su limpieza.
+- Reprogramar, cancelar con motivo, confirmar, completar y "no se presentó", con reglas de estado probadas.
+- Modo de aprobación manual por empresa (reservas `pending`).
+- Precio y duración congelados al reservar; no se borran servicios, empleados o sucursales con reservas.
+- Frontend: Agenda del día por empleado, nueva reserva, reprogramar, cancelar; Clientes con ficha e historial.
+- 124 tests de backend y 69 de frontend.
+
+### Fixed
+- El "hoy" de la agenda y de la página del empleado se calculaba en UTC hasta cargar la sucursal: por la
+  tarde en América mostraba el día siguiente.
+
 ### Added — F3.3 Disponibilidad
 - Motor de disponibilidad puro y probado: intersección de horarios, rejilla configurable, duración +
   limpieza, bloqueos, antelación mínima/máxima y zonas horarias con cambios de hora.

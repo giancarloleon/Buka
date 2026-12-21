@@ -7,7 +7,8 @@
 - [x] **F3.2** Sucursales, horarios comerciales, servicios, empleados y asignación de servicios.
   La interfaz muestra una sola sucursal (el modelo admite varias).
 - [x] **F3.3** Horarios de empleado, descansos, bloqueos manuales y motor de disponibilidad (zonas horarias, DST, anticipación).
-- [ ] **F3.4** Reservas: crear, reprogramar, cancelar, estados, concurrencia (EXCLUDE) e historial.
+- [x] **F3.4** Reservas: crear, reprogramar, cancelar, estados, concurrencia (EXCLUDE) e historial; clientes.
+  Pendiente: limitar a cada empleado a sus propias reservas (requiere enlazar empleado ↔ cuenta, con invitaciones).
 - [ ] **F3.5** Página pública `/b/:slug` y reserva sin cuenta.
 - [ ] **F3.6** Panel: resumen, calendario, próximas citas, clientes e indicadores.
 - [ ] **F3.7** Landing, sistema de diseño completo y accesibilidad.

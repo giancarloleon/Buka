@@ -69,6 +69,13 @@ Este archivo resume las convenciones.
 | POST | `/api/v1/time-blocks` | owner, admin | Bloqueo de un empleado (`employee_id`) o de toda la sucursal (`branch_id`) |
 | DELETE | `/api/v1/time-blocks/{id}` | owner, admin | |
 | GET | `/api/v1/availability?service_id&date&employee_id` | cualquier rol | Horas libres de un día, combinando empleados |
+| GET · POST | `/api/v1/customers?q=` | cualquier rol | Clientes (búsqueda por nombre, email o teléfono; máx. 200) |
+| GET · PATCH | `/api/v1/customers/{id}` | cualquier rol | Ficha del cliente con nº de reservas |
+| GET | `/api/v1/bookings?from&to&employee_id&customer_id&status` | cualquier rol | Reservas que se solapan con el rango (máx. 92 días salvo con `customer_id`) |
+| POST | `/api/v1/bookings` | cualquier rol | Crea reserva: `customer_id` o `customer` nuevo; sin `employee_id`, el primero libre |
+| GET | `/api/v1/bookings/{id}` | cualquier rol | |
+| POST | `/api/v1/bookings/{id}/reschedule` | cualquier rol | Nueva hora (y opcionalmente empleado); conserva duración y precio |
+| POST | `/api/v1/bookings/{id}/status` | cualquier rol | `confirmed`, `cancelled` (con `reason`), `completed`, `no_show` |
 
 ### Reglas comunes del catálogo
 - Un id de otra empresa, inexistente o mal formado responde **404**; nunca se revela que existe.
@@ -86,7 +93,21 @@ Este archivo resume las convenciones.
   horas de inicio cada `slot_interval_minutes` desde medianoche local; el servicio debe acabar antes del
   cierre (la limpieza puede pasar del cierre); ni el servicio ni su limpieza pueden pisar un bloqueo;
   entre `ahora + min_advance_minutes` y `hoy + max_advance_days`.
-- Las reservas existentes **todavía no se descuentan**: llegan en la F3.4.
+- Las reservas `pending` y `confirmed` se descuentan, con su limpieza incluida.
+
+### Reservas
+- `starts_at` en **hora local de la sucursal**; se devuelve en UTC junto con `timezone`.
+- **Conflictos:** `409` con `fields: [starts_at]` si el hueco está ocupado. Lo garantiza una restricción
+  `EXCLUDE` de PostgreSQL, así que dos peticiones simultáneas nunca crean reservas solapadas.
+- Fuera del horario o sin tiempo antes del cierre → `422 starts_at`.
+- Desde el panel, el personal puede reservar fuera de la rejilla y sin antelación mínima (atención sin cita);
+  el horario, los bloqueos y las demás reservas se respetan siempre.
+- Estados: `pending → confirmed → completed | no_show`, y `cancelled` desde `pending` o `confirmed`.
+  `completed`/`no_show` solo cuando la cita ya ha empezado. Transición no válida → `409 status`.
+  Repetir el estado actual es idempotente.
+- Estado inicial: `confirmed`, o `pending` si la empresa tiene `require_booking_approval = true`.
+- Precio, moneda, duración y limpieza se congelan al reservar.
+- Un servicio, empleado o sucursal con reservas no se puede borrar (`409`); hay que desactivarlo.
 
 ### Ejemplo: registro
 

@@ -19,6 +19,7 @@ y en cada test (`#[sqlx::test]` crea una base de datos temporal por test).
 | `20261221000001_auth_tenants` | `users`, `tenants`, `memberships`, `sessions`, `password_reset_tokens`; rol `reservapro_tenant` y RLS |
 | `20261222000001_catalog` | `branches`, `business_hours` (tipo `timerange`), `services`, `employees`, `employee_services`; RLS |
 | `20261223000001_availability` | Configuración de reservas en `tenants`; `employee_schedules`, `time_blocks`; RLS |
+| `20261224000001_bookings` | `tenants.require_booking_approval`; `customers`, `bookings` con restricción anti-solape; RLS |
 
 ### Identidad y empresas (F3.1)
 
@@ -93,6 +94,22 @@ erDiagram
 - `time_blocks`: instantes UTC (`starts_at`, `ends_at`), con `employee_id` opcional (`NULL` = toda la sucursal).
   FKs compuestas a sucursal y empleado.
 
+### Reservas (F3.4)
+
+```sql
+CONSTRAINT bookings_no_overlap EXCLUDE USING gist (
+    employee_id WITH =,
+    tstzrange(starts_at, occupied_until, '[)') WITH &&
+) WHERE (status IN ('pending', 'confirmed'))
+```
+
+- `ends_at` es el fin del servicio; `occupied_until` = fin + limpieza. La restricción usa `occupied_until`.
+- Rango semiabierto `[)`: una reserva puede empezar justo cuando acaba la limpieza de la anterior.
+- Solo cuentan las activas: cancelar libera el hueco sin borrar la fila (historial).
+- Precio, moneda y duración se guardan en la reserva (no se recalculan si cambia el servicio).
+- FKs compuestas a sucursal, empleado, servicio y cliente, sin `ON DELETE`: con reservas no se pueden borrar.
+- Tests: 10 peticiones simultáneas a la API y 8 inserciones directas en paralelo → exactamente 1 reserva.
+
 ### Row Level Security
 
 Todas las tablas de negocio (`tenants`, `memberships` y las del catálogo) tienen RLS activado con la política `tenant_isolation` para el rol
@@ -127,14 +144,4 @@ erDiagram
 
 Puntos clave:
 - `customers` pertenece al tenant; `user_id` es opcional, para reservar sin cuenta.
-- **Anti-solapamiento de reservas**, garantizado por la base de datos incluso con peticiones concurrentes:
-
-```sql
-ALTER TABLE bookings ADD CONSTRAINT bookings_no_overlap
-  EXCLUDE USING gist (employee_id WITH =, during WITH &&)
-  WHERE (status IN ('pending', 'confirmed'));
-```
-
-  `during` es un `tstzrange` que incluye la duración del servicio y el tiempo de limpieza. Si se viola
-  (SQLSTATE `23P01`), la API responde `409 Conflict`.
 - Cada tabla de negocio nueva se añade a RLS con la misma política y los `GRANT` al rol `reservapro_tenant`.

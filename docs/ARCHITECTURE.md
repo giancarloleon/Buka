@@ -42,6 +42,8 @@ src/
     employees/   handlers · dto · repo (incluye la relación empleado ↔ servicio y su horario)
     time_blocks/ handlers · dto · repo
     availability/ domain (motor puro) · service (carga datos) · handlers · dto
+    customers/   handlers · dto · repo
+    bookings/    domain (estados) · service (colocar y validar) · repo · handlers · dto
   serde_time.rs  horas "HH:MM" en JSON
 ```
 
@@ -81,6 +83,8 @@ features/     una carpeta por funcionalidad:
   services/     listado y formulario de servicios
   employees/    listado, formulario y página de horario/bloqueos de cada empleado
   availability/ bloqueos (TimeBlocksCard) y vista previa de disponibilidad
+  bookings/     agenda del día, nueva reserva, reprogramar, cancelar (lógica en agenda.ts)
+  customers/    listado, ficha e historial
   dashboard/    layout del panel e inicio
 pages/        páginas que no pertenecen a una feature (inicio, 404)
 components/   ui/ (shadcn/ui, generado) y componentes compartidos (FormField, NativeSelect…)
@@ -144,3 +148,27 @@ flowchart LR
 las ocupaciones y la configuración, y devuelve instantes UTC. No toca la base de datos ni el reloj, por lo que
 se prueba con exactitud (incluidos los cambios de hora de Madrid). `availability::service` carga los datos y
 combina el resultado de cada empleado.
+
+## Crear una reserva
+
+```mermaid
+sequenceDiagram
+  participant P as Panel
+  participant A as API (bookings::service)
+  participant DB as PostgreSQL
+  P->>A: POST /bookings {servicio, hora local, cliente}
+  A->>DB: BEGIN (RLS) · cliente nuevo si hace falta
+  A->>DB: cargar día: horarios, bloqueos, reservas activas
+  A->>A: check_start por empleado → primero libre (o 409/422 con motivo)
+  A->>DB: INSERT booking (estado según require_booking_approval)
+  alt otra petición ganó el hueco entre medias
+    DB-->>A: 23P01 bookings_no_overlap
+    A-->>P: 409 "Ese horario ya no está disponible"
+  else
+    DB-->>A: OK · COMMIT
+    A-->>P: 201 reserva
+  end
+```
+
+La comprobación de la aplicación da mensajes claros; la restricción `EXCLUDE` es la garantía cuando dos
+peticiones compiten por el mismo hueco.
