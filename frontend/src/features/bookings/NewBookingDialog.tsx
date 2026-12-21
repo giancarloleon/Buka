@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { FormAlert } from '@/features/auth/components/FormAlert'
+import { useMe } from '@/features/auth/api'
 import { useCustomers } from '@/features/customers/api'
 import { useEmployees } from '@/features/employees/api'
 import { useServices } from '@/features/services/api'
@@ -41,10 +42,13 @@ function NewBookingForm({ initialDate, onDone }: { initialDate: string; onDone: 
   const { data: services = [] } = useServices()
   const { data: employees = [] } = useEmployees()
   const create = useCreateBooking()
+  const { data: me } = useMe()
+  // Un empleado solo reserva en su propia agenda: no elige empleado (el backend lo impone igualmente).
+  const ownEmployeeId = me?.tenant?.role === 'employee' ? (me.tenant.employee_id ?? undefined) : undefined
   const bookable = services.filter((s) => s.is_active && s.employee_ids.length > 0)
 
   const [serviceId, setServiceId] = useState(bookable[0]?.id ?? '')
-  const [employeeId, setEmployeeId] = useState('')
+  const [employeeId, setEmployeeId] = useState(ownEmployeeId ?? '')
   const [date, setDate] = useState(initialDate)
   const [time, setTime] = useState('')
   const [customerMode, setCustomerMode] = useState<'existing' | 'new'>('existing')
@@ -119,16 +123,18 @@ function NewBookingForm({ initialDate, onDone }: { initialDate: string; onDone: 
             ))}
           </NativeSelect>
         </FormField>
-        <FormField label="Empleado" error={errors.employee_id}>
-          <NativeSelect value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-            <option value="">Cualquiera disponible</option>
-            {eligibleEmployees.map((emp) => (
-              <option key={emp.id} value={emp.id}>
-                {emp.display_name}
-              </option>
-            ))}
-          </NativeSelect>
-        </FormField>
+        {!ownEmployeeId && (
+          <FormField label="Empleado" error={errors.employee_id}>
+            <NativeSelect value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+              <option value="">Cualquiera disponible</option>
+              {eligibleEmployees.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  {emp.display_name}
+                </option>
+              ))}
+            </NativeSelect>
+          </FormField>
+        )}
       </div>
       <FormField label="Día">
         <Input

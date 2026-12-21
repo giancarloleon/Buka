@@ -1,6 +1,8 @@
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { EmptyState } from '@/components/empty-state'
+import { UnlinkedNotice } from '@/components/unlinked-notice'
+import { useIsUnlinkedEmployee } from '@/features/auth/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormAlert } from '@/features/auth/components/FormAlert'
@@ -24,6 +26,8 @@ function formatLongDate(date: string): string {
 /** Agenda del día por empleado. La vista de calendario completa llega en la F3.6. */
 export function AgendaPage() {
   const { data: branch, isPending } = useMainBranch()
+  const unlinked = useIsUnlinkedEmployee()
+  if (unlinked) return <UnlinkedNotice />
   // "Hoy" depende de la zona de la sucursal: no se calcula hasta conocerla.
   if (isPending || !branch) return <p className="text-sm text-muted-foreground">Cargando…</p>
   return <Agenda timezone={branch.timezone} />

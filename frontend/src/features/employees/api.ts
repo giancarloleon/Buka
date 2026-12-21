@@ -7,6 +7,8 @@ import { apiRequest } from '@/shared/api/client'
 export const employeeSchema = z.object({
   id: z.string(),
   branch_id: z.string(),
+  /** Cuenta de usuario vinculada (si entra al panel). */
+  user_id: z.string().nullable(),
   display_name: z.string(),
   email: z.string().nullable(),
   phone: z.string().nullable(),

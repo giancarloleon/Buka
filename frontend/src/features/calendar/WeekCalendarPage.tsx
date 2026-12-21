@@ -2,6 +2,8 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { cn } from 'cn'
 import { NativeSelect } from '@/components/native-select'
+import { UnlinkedNotice } from '@/components/unlinked-notice'
+import { useIsUnlinkedEmployee } from '@/features/auth/api'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { FormAlert } from '@/features/auth/components/FormAlert'
@@ -26,6 +28,8 @@ const blockStyles: Record<BookingStatus, string> = {
 
 export function WeekCalendarPage() {
   const { data: branch, isPending } = useMainBranch()
+  const unlinked = useIsUnlinkedEmployee()
+  if (unlinked) return <UnlinkedNotice />
   // La semana "actual" depende de la zona de la sucursal: se espera a conocerla.
   if (isPending || !branch) return <p className="text-sm text-muted-foreground">Cargando…</p>
   return <WeekCalendar branchId={branch.id} timezone={branch.timezone} />

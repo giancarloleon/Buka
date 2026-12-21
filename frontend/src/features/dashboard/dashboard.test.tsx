@@ -104,13 +104,25 @@ describe('inicio del panel', () => {
   })
 
   it('un empleado ve las citas de hoy pero no los ingresos', async () => {
-    const calls = mockApi(base('employee', [booking('b1', today, '23:00', '23:30')]))
+    const employeeMe = meReply('employee')
+    ;(employeeMe.body as { tenant: { employee_id: string | null } }).tenant.employee_id = 'e1'
+    const calls = mockApi({
+      ...base('employee', [booking('b1', today, '23:00', '23:30')]),
+      'GET /api/v1/auth/me': employeeMe,
+    })
     renderApp('/app')
     expect(await screen.findByText('1 cita hoy · 1 por atender')).toBeInTheDocument()
     expect(screen.getByText('Carlos Ruiz')).toBeInTheDocument()
     expect(screen.queryByText('Indicadores')).not.toBeInTheDocument()
     expect(calls.some((c) => c.path === '/api/v1/dashboard/summary')).toBe(false)
   })
+})
+
+it('una cuenta de empleado sin ficha vinculada ve un aviso en lugar de reservas', async () => {
+  const calls = mockApi(base('employee'))
+  renderApp('/app')
+  expect(await screen.findByText(/no está vinculada a ninguna ficha/)).toBeInTheDocument()
+  expect(calls.some((c) => c.path === '/api/v1/bookings')).toBe(false)
 })
 
 describe('calendario semanal', () => {

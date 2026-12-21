@@ -2,8 +2,9 @@ import { CalendarDays, Clock } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { EmptyState } from '@/components/empty-state'
+import { UnlinkedNotice } from '@/components/unlinked-notice'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { useCanManage, useMe } from '@/features/auth/api'
+import { useCanManage, useIsUnlinkedEmployee, useMe } from '@/features/auth/api'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { useMainBranch } from '@/features/branches/api'
 import { useBookings } from '@/features/bookings/api'
@@ -20,6 +21,7 @@ export function DashboardHome() {
   const { data: me } = useMe()
   const { data: branch, isPending } = useMainBranch()
   const canSeeReports = useCanManage()
+  const unlinked = useIsUnlinkedEmployee()
   const firstName = me?.user.full_name.split(' ')[0]
 
   return (
@@ -29,7 +31,7 @@ export function DashboardHome() {
         <p className="text-sm text-muted-foreground">Cargando…</p>
       ) : (
         <>
-          <TodayPanel timezone={branch.timezone} />
+          {unlinked ? <UnlinkedNotice /> : <TodayPanel timezone={branch.timezone} />}
           {canSeeReports && <Reports timezone={branch.timezone} />}
         </>
       )}

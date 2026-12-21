@@ -40,6 +40,7 @@ const corte = {
 const luis = {
   id: 'e1',
   branch_id: 'b1',
+  user_id: null,
   display_name: 'Luis',
   email: 'luis@example.com',
   phone: null,

@@ -1,7 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { useCanManage } from '@/features/auth/api'
+import { useCanManage, useIsOwnEmployee } from '@/features/auth/api'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { AvailabilityPreviewCard } from '@/features/availability/AvailabilityPreviewCard'
 import { TimeBlocksCard } from '@/features/availability/TimeBlocksCard'
@@ -16,7 +16,9 @@ export function EmployeeSchedulePage() {
   const { data: employee, isPending, isError } = useEmployee(id)
   const { data: branch, isPending: branchPending } = useMainBranch()
   const { data: services = [] } = useServices()
-  const canEdit = useCanManage()
+  // Propietario y administradores editan cualquier agenda; un empleado, la suya.
+  const isOwn = useIsOwnEmployee(employee?.id)
+  const canEdit = useCanManage() || isOwn
 
   // Las fechas por defecto ("hoy") dependen de la zona de la sucursal: se espera a conocerla.
   if (isPending || branchPending) return <p className="text-sm text-muted-foreground">Cargando…</p>

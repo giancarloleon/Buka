@@ -89,6 +89,10 @@ export const routes: RouteObject[] = [
             }),
           },
           {
+            path: 'team',
+            lazy: async () => ({ Component: (await import('@/features/team/TeamPage')).TeamPage }),
+          },
+          {
             path: 'settings',
             lazy: async () => ({
               Component: (await import('@/features/tenant/TenantSettingsPage')).TenantSettingsPage,
@@ -97,6 +101,13 @@ export const routes: RouteObject[] = [
         ],
       },
     ],
+  },
+  // Enlace de invitación al equipo (con o sin sesión).
+  {
+    path: '/invitacion',
+    lazy: async () => ({
+      Component: (await import('@/features/team/AcceptInvitationPage')).AcceptInvitationPage,
+    }),
   },
   // Página pública de cada negocio (sin sesión).
   {

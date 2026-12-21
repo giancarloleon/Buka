@@ -13,7 +13,16 @@ export const meSchema = z.object({
     full_name: z.string(),
     is_superadmin: z.boolean(),
   }),
-  tenant: z.object({ id: z.string(), slug: z.string(), name: z.string(), role: roleSchema }).nullable(),
+  tenant: z
+    .object({
+      id: z.string(),
+      slug: z.string(),
+      name: z.string(),
+      role: roleSchema,
+      /** Ficha de empleado vinculada a la cuenta en esta empresa. */
+      employee_id: z.string().nullable(),
+    })
+    .nullable(),
 })
 export type Me = z.infer<typeof meSchema>
 
@@ -95,4 +104,40 @@ export function useResetPassword() {
 export function useCanManage(): boolean {
   const { data: me } = useMe()
   return me?.tenant?.role === 'owner' || me?.tenant?.role === 'admin'
+}
+
+const membershipSchema = z.object({ id: z.string(), slug: z.string(), name: z.string(), role: roleSchema })
+
+/** Empresas a las que pertenece el usuario (para cambiar de empresa activa). */
+export function useTenants(enabled: boolean) {
+  return useQuery({
+    queryKey: ['auth', 'tenants'],
+    queryFn: () => apiRequest('/api/v1/auth/tenants', z.array(membershipSchema)),
+    enabled,
+  })
+}
+
+export function useSwitchTenant() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (tenantId: string) =>
+      apiRequest('/api/v1/auth/switch-tenant', meSchema, { method: 'POST', body: { tenant_id: tenantId } }),
+    // Todo lo cargado pertenece a la empresa anterior: se descarta.
+    onSuccess: (me) => {
+      queryClient.clear()
+      queryClient.setQueryData(meQueryKey, me)
+    },
+  })
+}
+
+/** ¿Es la ficha de empleado de la propia cuenta? (un empleado gestiona su propia agenda) */
+export function useIsOwnEmployee(employeeId: string | undefined): boolean {
+  const { data: me } = useMe()
+  return Boolean(employeeId) && me?.tenant?.employee_id === employeeId
+}
+
+/** ¿Es un empleado cuya cuenta no está vinculada a una ficha? Entonces no gestiona reservas. */
+export function useIsUnlinkedEmployee(): boolean {
+  const { data: me } = useMe()
+  return me?.tenant?.role === 'employee' && !me.tenant.employee_id
 }
