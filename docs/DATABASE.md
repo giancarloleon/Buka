@@ -25,6 +25,7 @@ y en cada test (`#[sqlx::test]` crea una base de datos temporal por test).
 | `20261227000001_notifications` | Ajustes de avisos en `tenants`; `booking_links` (sustituye a `bookings.public_token_hash`, que se migra); `bookings.reminder_sent_for`; cola `notifications`; RLS |
 | `20261228000001_account_security` | `users.email_verified_at` (las cuentas existentes quedan verificadas), `sessions.device`, `email_verification_tokens` |
 | `20261229000001_customer_reschedule` | `tenants.customer_change_min_hours` y `customer_max_reschedules`; `bookings.customer_reschedules`; tipos de aviso `booking_rescheduled_by_customer` y `team_booking_rescheduled` |
+| `20261230000001_email_change_two_factor` | `email_change_requests`; `users.totp_secret` (cifrado), `totp_enabled_at`, `totp_last_step`; `recovery_codes`; `login_challenges` (sin RLS: identidad global) |
 
 ### Identidad y empresas (F3.1)
 

@@ -27,4 +27,7 @@
   Pendiente: cambiar el email de la cuenta y 2FA.
 - [x] **F5.3 Reprogramar por el cliente:** cambiar la fecha u hora desde el enlace del correo, con plazo para
   cambios y número máximo de cambios por negocio, y avisos al cliente y al equipo.
+- [x] **F5.4 Cambio de email y 2FA:** cambiar el email de la cuenta confirmando el nuevo, y verificación en
+  dos pasos opcional (TOTP) con códigos de recuperación.
+  Pendiente: rotación de la clave de cifrado y 2FA obligatoria por rol, si se pide.
 - [ ] **Post-MVP:** suscripciones y pagos, analítica, verticales (canchas, restaurantes).

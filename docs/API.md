@@ -47,7 +47,8 @@ Este archivo resume las convenciones.
 | GET | `/api/openapi.json` | — | Documento OpenAPI |
 | GET | `/api/v1/auth/csrf` | — | Devuelve (y crea si falta) el token CSRF |
 | POST | `/api/v1/auth/register` | — · rate limit | Crea usuario Owner + empresa; inicia sesión (201) |
-| POST | `/api/v1/auth/login` | — · rate limit | Inicia sesión en la empresa más antigua del usuario |
+| POST | `/api/v1/auth/login` | — · rate limit | Inicia sesión en la empresa más antigua del usuario. Con 2FA activa responde `{ "two_factor_required": true }` y la cookie `rp_2fa` (5 min) en lugar del perfil |
+| POST | `/api/v1/auth/login/2fa` | cookie `rp_2fa` · rate limit | `{ code }` de la app o de recuperación; abre la sesión (200 perfil; 422 `code`; 400 si caducó o tras 5 fallos: vuelta a la contraseña) |
 | POST | `/api/v1/auth/logout` | opcional | Revoca la sesión y borra la cookie (204, idempotente) |
 | GET | `/api/v1/auth/me` | sesión | Usuario y empresa activa con su rol |
 | POST | `/api/v1/auth/password/forgot` | — · rate limit | Envía el enlace de recuperación (202 siempre) |
@@ -55,6 +56,13 @@ Este archivo resume las convenciones.
 | POST | `/api/v1/auth/email/verify` | — · rate limit | `{ token }` del correo; verifica el email (204; 400 si no vale, ya se usó o caducó) |
 | POST | `/api/v1/auth/email/resend` | sesión · rate limit | Reenvía el enlace de verificación; invalida el anterior (202) |
 | POST | `/api/v1/auth/password/change` | sesión · rate limit | `{ current_password, new_password }`; cierra las demás sesiones (204; 422 `current_password`) |
+| POST | `/api/v1/auth/email/change` | sesión · rate limit | `{ new_email, password }`; enlace al email nuevo y aviso al actual (202; 422 `password`/`new_email`; 409 si otra cuenta lo usa) |
+| POST | `/api/v1/auth/email/change/confirm` | — · rate limit | `{ token }` del correo; cambia el email y cierra las demás sesiones (204; 400 si no vale; 409 si otra cuenta lo tomó) |
+| GET | `/api/v1/auth/2fa` | sesión | `{ enabled, recovery_codes_remaining }` |
+| POST | `/api/v1/auth/2fa/setup` | sesión · rate limit | `{ password }`; devuelve `{ secret, otpauth_uri }` para la app (409 si ya está activa) |
+| POST | `/api/v1/auth/2fa/enable` | sesión · rate limit | `{ code }`; activa, cierra las demás sesiones y devuelve `{ recovery_codes }` (solo esta vez) |
+| POST | `/api/v1/auth/2fa/disable` | sesión · rate limit | `{ password, code }`; desactiva y borra los códigos (204) |
+| POST | `/api/v1/auth/2fa/recovery-codes` | sesión · rate limit | `{ password, code }`; diez códigos nuevos, los anteriores dejan de valer |
 | GET | `/api/v1/auth/sessions` | sesión | Sesiones abiertas del usuario: `device`, `created_at`, `last_seen_at`, `current` |
 | DELETE | `/api/v1/auth/sessions/{id}` | sesión | Cierra otra sesión propia (204; 404 si no es suya; 409 si es la actual) |
 | POST | `/api/v1/auth/sessions/revoke-others` | sesión | Cierra todas las sesiones propias menos la actual (204) |

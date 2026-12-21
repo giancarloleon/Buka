@@ -4,6 +4,28 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F5.4 Cambio de email y verificación en dos pasos
+- **Verificación en dos pasos (2FA)** opcional para cada usuario, con cualquier app de autenticación (Google
+  Authenticator, 1Password, Authy…). Se activa en "Mi cuenta" con la contraseña, un QR y un primer código, y
+  da 10 códigos de recuperación que solo se muestran una vez.
+- Con la 2FA activa, el login pide el código (o uno de recuperación) después de la contraseña. Tras 5 códigos
+  incorrectos, o pasados 5 minutos, hay que volver a introducir la contraseña.
+- Desactivar la 2FA o generar códigos nuevos pide la contraseña y un código. Activarla cierra las demás
+  sesiones, y activarla o desactivarla envía un aviso por correo.
+- **Cambiar el email de la cuenta** con la contraseña: llega un enlace al email nuevo (24 h, un solo uso) y un
+  aviso al antiguo. Al confirmarlo se cierran las demás sesiones y los enlaces enviados al email antiguo dejan
+  de servir.
+- Endpoints `POST /auth/login/2fa`, `GET /auth/2fa`, `POST /auth/2fa/{setup,enable,disable,recovery-codes}`,
+  `POST /auth/email/change` y `POST /auth/email/change/confirm`; página `/confirmar-email`.
+- Variable `TOTP_ENCRYPTION_KEY` (32 bytes en base64), obligatoria en producción.
+- Dependencias: `hmac` y `sha1` (ya estaban en el árbol por SQLx) y `aes-gcm` en el backend; `qrcode` en el
+  frontend.
+- 198 tests de backend (vectores del RFC 6238 incluidos) y 129 de frontend.
+
+### Changed
+- `POST /auth/login` responde `{ "two_factor_required": true }` en vez del perfil cuando la cuenta tiene 2FA.
+- `GET /auth/me` incluye `user.two_factor_enabled` y `user.pending_email`.
+
 ### Added — F5.3 Reprogramar por el cliente
 - Desde "gestionar mi reserva" el cliente puede **cambiar la fecha u hora** (con el mismo profesional o con
   cualquiera libre), eligiendo entre las horas ofrecidas. Recibe un correo con la nueva hora y el equipo un aviso.

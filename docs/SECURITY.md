@@ -50,6 +50,34 @@ formulario. Eliminarlo exigiría un registro en dos pasos (primero el correo); q
 
 Tests: `tests/account.rs`.
 
+## Verificación en dos pasos y cambio de email (F5.4)
+- **TOTP (RFC 6238):** HMAC-SHA1, 6 dígitos, periodos de 30 s; se acepta ±1 periodo por desajuste de reloj.
+  Un código no vale dos veces: se guarda el último periodo aceptado (`users.totp_last_step`) y se actualiza
+  con un `UPDATE` condicional, así que dos peticiones simultáneas con el mismo código no pueden ganar ambas.
+  La comparación es en tiempo constante. Vectores del RFC en `totp.rs`.
+- **Secreto cifrado** con AES-256-GCM (`TOTP_ENCRYPTION_KEY`, obligatoria en producción y redactada en
+  `Debug`), con nonce aleatorio y el id del usuario como dato asociado: copiado a otra fila no se descifra.
+  Si la clave se pierde o cambia, las 2FA activadas dejan de funcionar (no hay rotación todavía).
+- **Códigos de recuperación:** 10, de 50 bits aleatorios, solo su SHA-256, de un solo uso; generar nuevos
+  invalida los anteriores.
+- **Login en dos pasos:** la contraseña correcta crea un login a medias (`login_challenges`, token hasheado
+  en la cookie `HttpOnly` `rp_2fa`) que caduca a los 5 minutos y admite 5 códigos incorrectos (`FOR UPDATE`
+  serializa los intentos). La sesión solo se crea tras el código. La cuota por IP de las rutas de auth se
+  aplica también al segundo paso.
+- Activar o desactivar la 2FA, y generar códigos nuevos, exige la contraseña; desactivar y generar, también
+  un código. Activarla cierra las demás sesiones; activar y desactivar avisan por correo.
+- Restablecer la contraseña **no** desactiva la 2FA: quien controle el buzón no se salta el segundo paso.
+- **Cambio de email:** exige la contraseña; el email no cambia hasta abrir el enlace enviado a la dirección
+  nueva (256 bits, SHA-256, un solo uso, 24 h; una petición nueva invalida la anterior). La dirección antigua
+  recibe un aviso. Al confirmar: el email queda verificado, se invalidan los enlaces enviados al buzón
+  antiguo (recuperación, verificación) y se cierran las demás sesiones. Si otra cuenta tomó el email
+  entretanto, `409`.
+
+Tests: `tests/two_factor.rs`, `tests/email_change.rs`, `totp.rs`, `config.rs::production_requires_a_valid_totp_key`.
+
+**Riesgo residual:** sin la app ni los códigos de recuperación no hay forma de recuperar la cuenta desde la
+aplicación (queda para soporte). La 2FA es opcional: no se exige a propietarios ni administradores.
+
 ## Autorización y multi-tenancy ([ADR 0003](adr/0003-aislamiento-multitenant.md))
 - El `tenant_id` sale de la sesión (`TenantCtx`), nunca del cliente. Los DTO rechazan campos desconocidos
   (`deny_unknown_fields`): nadie puede enviar `tenant_id` ni `is_superadmin`.
@@ -120,7 +148,7 @@ Test: `summary_permissions_validation_and_isolation`.
 ## Planificado
 - Content-Security-Policy y cabeceras de seguridad en el reverse proxy. El frontend ya está preparado para
   `script-src 'self'`: no hay scripts inline (el del tema es `public/theme-init.js`).
-- Cambiar el email de la cuenta (verificando el nuevo) y verificación en dos pasos (2FA).
+- Rotación de `TOTP_ENCRYPTION_KEY` y, si se pide, 2FA obligatoria por rol o por empresa.
 
 ## Reportar vulnerabilidades
 Por definir antes del lanzamiento (dirección de contacto privada).
