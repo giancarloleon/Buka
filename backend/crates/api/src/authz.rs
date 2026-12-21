@@ -39,8 +39,7 @@ pub enum Permission {
     /// Ver reservas y clientes.
     BookingsRead,
     /// Crear, reprogramar, cancelar y cambiar el estado de reservas; gestionar clientes.
-    /// Los empleados atienden el mostrador, así que también pueden. (Limitarlos a sus
-    /// propias reservas requiere enlazar empleado ↔ cuenta: pendiente de invitaciones.)
+    /// Los empleados también pueden, pero solo sobre su propia agenda (`booking_scope`).
     BookingsWrite,
     /// Indicadores del negocio (incluyen ingresos): solo propietario y administradores.
     ReportsRead,
