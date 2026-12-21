@@ -10,12 +10,15 @@ use axum_extra::extract::cookie::CookieJar;
 use super::{
     device,
     dto::{
-        ChangePasswordRequest, CsrfResponse, ForgotPasswordRequest, LoginRequest, MeResponse,
-        MembershipSummary, MessageResponse, RegisterRequest, ResetPasswordRequest, SessionDto,
-        SwitchTenantRequest, VerifyEmailRequest,
+        ChangeEmailRequest, ChangePasswordRequest, ConfirmEmailChangeRequest, CsrfResponse,
+        ForgotPasswordRequest, LoginRequest, LoginResponse, MeResponse, MembershipSummary,
+        MessageResponse, PasswordAndCode, PasswordConfirmation, RecoveryCodes, RegisterRequest,
+        ResetPasswordRequest, SessionDto, SwitchTenantRequest, TwoFactorCodeRequest,
+        TwoFactorRequired, TwoFactorSetup, TwoFactorStatus, VerifyEmailRequest,
     },
     repo, service,
-    session::{self, AuthSession, CSRF_COOKIE, SESSION_COOKIE},
+    session::{self, AuthSession, CHALLENGE_COOKIE, CSRF_COOKIE, SESSION_COOKIE},
+    two_factor,
 };
 use crate::{
     error::{AppError, AppResult},
@@ -72,10 +75,12 @@ pub async fn register(
     Ok((StatusCode::CREATED, jar, Json(me)))
 }
 
+/// Con 2FA activa, una contraseña correcta todavía no abre sesión: responde
+/// `{ "two_factor_required": true }` y pone la cookie `rp_2fa` para el segundo paso.
 #[utoipa::path(post, path = "/api/v1/auth/login", tag = "auth",
     request_body = LoginRequest,
     responses(
-        (status = 200, body = MeResponse),
+        (status = 200, body = LoginResponse),
         (status = 401, description = "Credenciales incorrectas", body = crate::error::ErrorBody),
         (status = 429, body = crate::error::ErrorBody)
     ))]
@@ -84,8 +89,49 @@ pub async fn login(
     jar: CookieJar,
     headers: HeaderMap,
     ValidatedJson(req): ValidatedJson<LoginRequest>,
+) -> AppResult<(CookieJar, Json<LoginResponse>)> {
+    match service::login(&state.db, req, &device_of(&headers)).await? {
+        service::LoginOutcome::Session(new) => {
+            let (jar, me) = start_session(&state, jar, new).await?;
+            Ok((jar, Json(LoginResponse::Session(me))))
+        }
+        service::LoginOutcome::TwoFactorRequired { challenge_token } => {
+            let jar =
+                jar.add(session::challenge_cookie(challenge_token, state.config.cookie_secure));
+            Ok((
+                jar,
+                Json(LoginResponse::TwoFactor(TwoFactorRequired { two_factor_required: true })),
+            ))
+        }
+    }
+}
+
+/// Segundo paso del login: código de la app (6 dígitos) o uno de recuperación.
+/// Tras 5 códigos incorrectos hay que volver a introducir la contraseña.
+#[utoipa::path(post, path = "/api/v1/auth/login/2fa", tag = "auth",
+    request_body = TwoFactorCodeRequest,
+    responses(
+        (status = 200, body = MeResponse),
+        (status = 400, description = "Login caducado o demasiados intentos: volver a la contraseña", body = crate::error::ErrorBody),
+        (status = 422, description = "Código incorrecto", body = crate::error::ErrorBody),
+        (status = 429, body = crate::error::ErrorBody)
+    ))]
+pub async fn login_two_factor(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    headers: HeaderMap,
+    ValidatedJson(req): ValidatedJson<TwoFactorCodeRequest>,
 ) -> AppResult<(CookieJar, Json<MeResponse>)> {
-    let new = service::login(&state.db, req, &device_of(&headers)).await?;
+    let challenge = jar.get(CHALLENGE_COOKIE).map(|c| c.value().to_string());
+    let new = two_factor::complete_login(
+        &state.db,
+        &state.config.totp_key.0,
+        challenge.as_deref(),
+        &req.code,
+        &device_of(&headers),
+    )
+    .await?;
+    let jar = jar.remove(session::removal_cookie(CHALLENGE_COOKIE));
     let (jar, me) = start_session(&state, jar, new).await?;
     Ok((jar, Json(me)))
 }
@@ -292,5 +338,156 @@ pub async fn revoke_other_sessions(
     let mut conn = state.db.acquire().await?;
     let closed = repo::revoke_other_sessions(&mut conn, auth.user_id, auth.session_id).await?;
     tracing::info!(user_id = %auth.user_id, closed_sessions = closed, "otras sesiones cerradas");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// --- Verificación en dos pasos -----------------------------------------------------
+
+#[utoipa::path(get, path = "/api/v1/auth/2fa", tag = "auth",
+    responses((status = 200, body = TwoFactorStatus), (status = 401)))]
+pub async fn two_factor_status(
+    State(state): State<AppState>,
+    auth: AuthSession,
+) -> AppResult<Json<TwoFactorStatus>> {
+    Ok(Json(two_factor::status(&state.db, auth.user_id).await?))
+}
+
+/// Empieza a activar la 2FA: devuelve el secreto para la app de autenticación.
+#[utoipa::path(post, path = "/api/v1/auth/2fa/setup", tag = "auth", request_body = PasswordConfirmation,
+    responses(
+        (status = 200, body = TwoFactorSetup),
+        (status = 401),
+        (status = 409, description = "Ya está activada", body = crate::error::ErrorBody),
+        (status = 422, description = "Contraseña incorrecta", body = crate::error::ErrorBody),
+        (status = 429)
+    ))]
+pub async fn two_factor_setup(
+    State(state): State<AppState>,
+    auth: AuthSession,
+    ValidatedJson(req): ValidatedJson<PasswordConfirmation>,
+) -> AppResult<Json<TwoFactorSetup>> {
+    let setup =
+        two_factor::setup(&state.db, &state.config.totp_key.0, auth.user_id, req.password).await?;
+    Ok(Json(setup))
+}
+
+/// Confirma la activación con el primer código. Devuelve los códigos de recuperación
+/// (solo esta vez) y cierra las demás sesiones.
+#[utoipa::path(post, path = "/api/v1/auth/2fa/enable", tag = "auth", request_body = TwoFactorCodeRequest,
+    responses(
+        (status = 200, body = RecoveryCodes),
+        (status = 401),
+        (status = 409, description = "Ya activada o sin activación en curso", body = crate::error::ErrorBody),
+        (status = 422, description = "Código incorrecto", body = crate::error::ErrorBody),
+        (status = 429)
+    ))]
+pub async fn two_factor_enable(
+    State(state): State<AppState>,
+    auth: AuthSession,
+    ValidatedJson(req): ValidatedJson<TwoFactorCodeRequest>,
+) -> AppResult<Json<RecoveryCodes>> {
+    let codes = two_factor::enable(
+        &state.db,
+        &state.mailer,
+        &state.config.totp_key.0,
+        auth.user_id,
+        auth.session_id,
+        &req.code,
+    )
+    .await?;
+    Ok(Json(codes))
+}
+
+#[utoipa::path(post, path = "/api/v1/auth/2fa/disable", tag = "auth", request_body = PasswordAndCode,
+    responses(
+        (status = 204, description = "2FA desactivada"),
+        (status = 401),
+        (status = 409, description = "No estaba activada", body = crate::error::ErrorBody),
+        (status = 422, description = "Contraseña o código incorrectos", body = crate::error::ErrorBody),
+        (status = 429)
+    ))]
+pub async fn two_factor_disable(
+    State(state): State<AppState>,
+    auth: AuthSession,
+    ValidatedJson(req): ValidatedJson<PasswordAndCode>,
+) -> AppResult<StatusCode> {
+    two_factor::disable(&state.db, &state.mailer, &state.config.totp_key.0, auth.user_id, req)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Genera diez códigos de recuperación nuevos; los anteriores dejan de valer.
+#[utoipa::path(post, path = "/api/v1/auth/2fa/recovery-codes", tag = "auth", request_body = PasswordAndCode,
+    responses(
+        (status = 200, body = RecoveryCodes),
+        (status = 401),
+        (status = 409, description = "La 2FA no está activada", body = crate::error::ErrorBody),
+        (status = 422, description = "Contraseña o código incorrectos", body = crate::error::ErrorBody),
+        (status = 429)
+    ))]
+pub async fn two_factor_recovery_codes(
+    State(state): State<AppState>,
+    auth: AuthSession,
+    ValidatedJson(req): ValidatedJson<PasswordAndCode>,
+) -> AppResult<Json<RecoveryCodes>> {
+    let codes = two_factor::regenerate_recovery_codes(
+        &state.db,
+        &state.config.totp_key.0,
+        auth.user_id,
+        req,
+    )
+    .await?;
+    Ok(Json(codes))
+}
+
+// --- Cambio de email ---------------------------------------------------------------
+
+/// Pide cambiar el email de la cuenta. Envía un enlace al email nuevo y un aviso al actual.
+#[utoipa::path(post, path = "/api/v1/auth/email/change", tag = "auth", request_body = ChangeEmailRequest,
+    responses(
+        (status = 202, body = MessageResponse),
+        (status = 401),
+        (status = 409, description = "El email ya lo usa otra cuenta", body = crate::error::ErrorBody),
+        (status = 422, description = "Contraseña incorrecta o email no válido", body = crate::error::ErrorBody),
+        (status = 429)
+    ))]
+pub async fn request_email_change(
+    State(state): State<AppState>,
+    auth: AuthSession,
+    ValidatedJson(req): ValidatedJson<ChangeEmailRequest>,
+) -> AppResult<(StatusCode, Json<MessageResponse>)> {
+    service::request_email_change(
+        &state.db,
+        &state.mailer,
+        &state.config.app_public_url,
+        auth.user_id,
+        req,
+    )
+    .await?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(MessageResponse {
+            message: "Te hemos enviado un enlace al email nuevo para confirmarlo".into(),
+        }),
+    ))
+}
+
+/// Confirma el email nuevo con el token del correo. No requiere sesión; cierra las
+/// sesiones de la cuenta salvo la de este navegador.
+#[utoipa::path(post, path = "/api/v1/auth/email/change/confirm", tag = "auth",
+    request_body = ConfirmEmailChangeRequest,
+    responses(
+        (status = 204, description = "Email cambiado"),
+        (status = 400, description = "Enlace inválido, usado o caducado", body = crate::error::ErrorBody),
+        (status = 409, description = "El email ya lo usa otra cuenta", body = crate::error::ErrorBody),
+        (status = 429)
+    ))]
+pub async fn confirm_email_change(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    ValidatedJson(req): ValidatedJson<ConfirmEmailChangeRequest>,
+) -> AppResult<StatusCode> {
+    let current = jar.get(SESSION_COOKIE).map(|c| c.value().to_string());
+    service::confirm_email_change(&state.db, &req.token, current.as_deref()).await?;
     Ok(StatusCode::NO_CONTENT)
 }

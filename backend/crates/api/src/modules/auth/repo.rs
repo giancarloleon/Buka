@@ -11,6 +11,8 @@ use crate::{authz::Role, modules::tenants::domain::BusinessType};
 pub struct Credentials {
     pub id: Uuid,
     pub password_hash: String,
+    /// Tiene la verificación en dos pasos activada: el login necesita un segundo paso.
+    pub two_factor: bool,
 }
 
 pub async fn insert_user(
@@ -82,10 +84,13 @@ pub async fn find_credentials(
     conn: &mut PgConnection,
     email: &str,
 ) -> sqlx::Result<Option<Credentials>> {
-    sqlx::query_as("SELECT id, password_hash FROM users WHERE email = $1")
-        .bind(email)
-        .fetch_optional(conn)
-        .await
+    sqlx::query_as(
+        "SELECT id, password_hash, totp_enabled_at IS NOT NULL AS two_factor
+         FROM users WHERE email = $1",
+    )
+    .bind(email)
+    .fetch_optional(conn)
+    .await
 }
 
 pub async fn find_user_id_by_email(
@@ -113,9 +118,13 @@ pub async fn default_tenant_for(
 
 pub async fn find_user(conn: &mut PgConnection, user_id: Uuid) -> sqlx::Result<UserDto> {
     sqlx::query_as(
-        "SELECT id, email::text AS email, full_name, is_superadmin,
-                email_verified_at IS NOT NULL AS email_verified
-         FROM users WHERE id = $1",
+        "SELECT u.id, u.email::text AS email, u.full_name, u.is_superadmin,
+                u.email_verified_at IS NOT NULL AS email_verified,
+                u.totp_enabled_at IS NOT NULL AS two_factor_enabled,
+                (SELECT r.new_email::text FROM email_change_requests r
+                 WHERE r.user_id = u.id AND r.used_at IS NULL AND r.expires_at > now()
+                 ORDER BY r.created_at DESC LIMIT 1) AS pending_email
+         FROM users u WHERE u.id = $1",
     )
     .bind(user_id)
     .fetch_one(conn)
@@ -357,4 +366,291 @@ pub async fn revoke_other_sessions(
     .execute(conn)
     .await?;
     Ok(r.rows_affected())
+}
+
+// --- Cambio de email -----------------------------------------------------------
+
+/// ¿Usa ya otra cuenta este email?
+pub async fn email_taken(conn: &mut PgConnection, email: &str) -> sqlx::Result<bool> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE email = $1)")
+        .bind(email)
+        .fetch_one(conn)
+        .await
+}
+
+/// Guarda una petición de cambio; las anteriores del usuario dejan de valer.
+pub async fn replace_email_change(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    new_email: &str,
+    token_hash: &[u8],
+    ttl_hours: i32,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "UPDATE email_change_requests SET used_at = now() WHERE user_id = $1 AND used_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "INSERT INTO email_change_requests (user_id, new_email, token_hash, expires_at)
+         VALUES ($1, $2, $3, now() + make_interval(hours => $4))",
+    )
+    .bind(user_id)
+    .bind(new_email)
+    .bind(token_hash)
+    .bind(ttl_hours)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Consume un enlace vigente y devuelve el usuario y su email nuevo.
+pub async fn consume_email_change(
+    conn: &mut PgConnection,
+    token_hash: &[u8],
+) -> sqlx::Result<Option<(Uuid, String)>> {
+    sqlx::query_as(
+        "UPDATE email_change_requests SET used_at = now()
+         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+         RETURNING user_id, new_email::text",
+    )
+    .bind(token_hash)
+    .fetch_optional(conn)
+    .await
+}
+
+/// Cambia el email (queda verificado: el enlace llegó a esa dirección). Falla con
+/// `users_email_key` si otra cuenta lo registró entretanto.
+pub async fn update_email(conn: &mut PgConnection, user_id: Uuid, email: &str) -> sqlx::Result<()> {
+    sqlx::query("UPDATE users SET email = $2, email_verified_at = now() WHERE id = $1")
+        .bind(user_id)
+        .bind(email)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Tras cambiar el email, los enlaces enviados a la dirección anterior dejan de valer.
+pub async fn invalidate_mailed_tokens(conn: &mut PgConnection, user_id: Uuid) -> sqlx::Result<()> {
+    for table in ["password_reset_tokens", "email_verification_tokens", "email_change_requests"] {
+        // Nombres de tabla constantes del propio código, nunca valores (ver CLAUDE.md).
+        let sql =
+            format!("UPDATE {table} SET used_at = now() WHERE user_id = $1 AND used_at IS NULL");
+        sqlx::query(sqlx::AssertSqlSafe(sql)).bind(user_id).execute(&mut *conn).await?;
+    }
+    Ok(())
+}
+
+/// Cierra las sesiones del usuario salvo la de la cookie `keep` (si es suya).
+pub async fn revoke_sessions_except_token(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    keep: Option<&[u8]>,
+) -> sqlx::Result<u64> {
+    let r = sqlx::query(
+        "UPDATE sessions SET revoked_at = now()
+         WHERE user_id = $1 AND revoked_at IS NULL AND token_hash IS DISTINCT FROM $2",
+    )
+    .bind(user_id)
+    .bind(keep)
+    .execute(conn)
+    .await?;
+    Ok(r.rows_affected())
+}
+
+// --- Verificación en dos pasos -------------------------------------------------
+
+#[derive(sqlx::FromRow)]
+pub struct TotpState {
+    /// `nonce || secreto cifrado`.
+    pub secret: Option<Vec<u8>>,
+    pub enabled: bool,
+    pub last_step: Option<i64>,
+}
+
+pub async fn totp_state(conn: &mut PgConnection, user_id: Uuid) -> sqlx::Result<TotpState> {
+    sqlx::query_as(
+        "SELECT totp_secret AS secret, totp_enabled_at IS NOT NULL AS enabled,
+                totp_last_step AS last_step
+         FROM users WHERE id = $1",
+    )
+    .bind(user_id)
+    .fetch_one(conn)
+    .await
+}
+
+/// Guarda el secreto de una activación a medias. `false` si la 2FA ya está activa.
+pub async fn set_pending_totp(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    secret: &[u8],
+) -> sqlx::Result<bool> {
+    let r = sqlx::query(
+        "UPDATE users SET totp_secret = $2, totp_last_step = NULL
+         WHERE id = $1 AND totp_enabled_at IS NULL",
+    )
+    .bind(user_id)
+    .bind(secret)
+    .execute(conn)
+    .await?;
+    Ok(r.rows_affected() == 1)
+}
+
+/// Registra `step` como último periodo usado, solo si es posterior al anterior.
+/// Es atómico: si dos peticiones usan el mismo código a la vez, solo una gana.
+pub async fn advance_totp_step(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    step: i64,
+) -> sqlx::Result<bool> {
+    let r = sqlx::query(
+        "UPDATE users SET totp_last_step = $2
+         WHERE id = $1 AND totp_secret IS NOT NULL
+           AND (totp_last_step IS NULL OR totp_last_step < $2)",
+    )
+    .bind(user_id)
+    .bind(step)
+    .execute(conn)
+    .await?;
+    Ok(r.rows_affected() == 1)
+}
+
+pub async fn enable_totp(conn: &mut PgConnection, user_id: Uuid) -> sqlx::Result<()> {
+    sqlx::query(
+        "UPDATE users SET totp_enabled_at = now() WHERE id = $1 AND totp_secret IS NOT NULL",
+    )
+    .bind(user_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Desactiva la 2FA y borra su secreto y sus códigos de recuperación.
+pub async fn disable_totp(conn: &mut PgConnection, user_id: Uuid) -> sqlx::Result<()> {
+    sqlx::query(
+        "UPDATE users SET totp_secret = NULL, totp_enabled_at = NULL, totp_last_step = NULL
+         WHERE id = $1",
+    )
+    .bind(user_id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query("DELETE FROM recovery_codes WHERE user_id = $1")
+        .bind(user_id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Sustituye todos los códigos de recuperación por los nuevos (los anteriores dejan de valer).
+pub async fn replace_recovery_codes(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    hashes: &[Vec<u8>],
+) -> sqlx::Result<()> {
+    sqlx::query("DELETE FROM recovery_codes WHERE user_id = $1")
+        .bind(user_id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(
+        "INSERT INTO recovery_codes (user_id, code_hash) SELECT $1, h FROM unnest($2::bytea[]) AS h",
+    )
+    .bind(user_id)
+    .bind(hashes)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Gasta un código de recuperación. `false` si no existe o ya se usó.
+pub async fn consume_recovery_code(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    code_hash: &[u8],
+) -> sqlx::Result<bool> {
+    let r = sqlx::query(
+        "UPDATE recovery_codes SET used_at = now()
+         WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL",
+    )
+    .bind(user_id)
+    .bind(code_hash)
+    .execute(conn)
+    .await?;
+    Ok(r.rows_affected() == 1)
+}
+
+pub async fn remaining_recovery_codes(conn: &mut PgConnection, user_id: Uuid) -> sqlx::Result<i64> {
+    sqlx::query_scalar("SELECT count(*) FROM recovery_codes WHERE user_id = $1 AND used_at IS NULL")
+        .bind(user_id)
+        .fetch_one(conn)
+        .await
+}
+
+// --- Login en dos pasos ----------------------------------------------------------
+
+pub async fn insert_login_challenge(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    token_hash: &[u8],
+    ttl_minutes: i32,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO login_challenges (user_id, token_hash, expires_at)
+         VALUES ($1, $2, now() + make_interval(mins => $3))",
+    )
+    .bind(user_id)
+    .bind(token_hash)
+    .bind(ttl_minutes)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+#[derive(sqlx::FromRow)]
+pub struct LoginChallenge {
+    pub id: Uuid,
+    pub user_id: Uuid,
+}
+
+/// Bloquea un login a medias vigente. `FOR UPDATE` serializa los intentos simultáneos.
+pub async fn lock_login_challenge(
+    conn: &mut PgConnection,
+    token_hash: &[u8],
+) -> sqlx::Result<Option<LoginChallenge>> {
+    sqlx::query_as(
+        "SELECT id, user_id FROM login_challenges
+         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+         FOR UPDATE",
+    )
+    .bind(token_hash)
+    .fetch_optional(conn)
+    .await
+}
+
+/// Cuenta un código incorrecto. Al llegar a `max`, el login a medias deja de valer.
+/// Devuelve los intentos que quedan.
+pub async fn fail_login_challenge(
+    conn: &mut PgConnection,
+    id: Uuid,
+    max: i32,
+) -> sqlx::Result<i32> {
+    let attempts: i32 = sqlx::query_scalar(
+        "UPDATE login_challenges
+         SET attempts = attempts + 1,
+             used_at = CASE WHEN attempts + 1 >= $2 THEN now() ELSE used_at END
+         WHERE id = $1 RETURNING attempts",
+    )
+    .bind(id)
+    .bind(max)
+    .fetch_one(conn)
+    .await?;
+    Ok((max - attempts).max(0))
+}
+
+pub async fn finish_login_challenge(conn: &mut PgConnection, id: Uuid) -> sqlx::Result<()> {
+    sqlx::query("UPDATE login_challenges SET used_at = now() WHERE id = $1")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
 }

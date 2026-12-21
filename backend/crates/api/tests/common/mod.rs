@@ -106,6 +106,25 @@ impl TestApp {
         panic!("no llegó ningún correo a {to}");
     }
 
+    /// Espera (como mucho 2 s) un correo a `to` cuyo asunto contenga `subject`.
+    pub async fn wait_for_subject(&self, to: &str, subject: &str) -> Email {
+        for _ in 0..40 {
+            if let Some(email) = self
+                .outbox
+                .lock()
+                .expect("outbox")
+                .iter()
+                .rev()
+                .find(|e| e.to == to && e.subject.contains(subject))
+                .cloned()
+            {
+                return email;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("no llegó a {to} ningún correo «{subject}»");
+    }
+
     /// Espera el correo de verificación de `to` y lo saca de la bandeja (devuelve su token).
     pub async fn take_verification_email(&self, to: &str) -> String {
         for _ in 0..40 {

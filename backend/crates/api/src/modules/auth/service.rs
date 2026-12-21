@@ -5,10 +5,10 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        ChangePasswordRequest, ForgotPasswordRequest, LoginRequest, MeResponse, RegisterRequest,
-        ResetPasswordRequest, normalize_email,
+        ChangeEmailRequest, ChangePasswordRequest, ForgotPasswordRequest, LoginRequest, MeResponse,
+        RegisterRequest, ResetPasswordRequest, normalize_email,
     },
-    password, repo, session,
+    password, repo, session, two_factor,
 };
 use crate::{
     authz::Role,
@@ -18,6 +18,7 @@ use crate::{
 
 const RESET_TOKEN_TTL_MINUTES: i32 = 30;
 const VERIFY_TOKEN_TTL_HOURS: i32 = 24;
+const EMAIL_CHANGE_TTL_HOURS: i32 = 24;
 
 /// Resultado de autenticarse: el token para la cookie y a quién pertenece.
 pub struct NewSession {
@@ -86,7 +87,16 @@ pub async fn register(
     Ok(NewSession { token, user_id, tenant_id: Some(tenant_id) })
 }
 
-pub async fn login(pool: &PgPool, req: LoginRequest, device: &str) -> AppResult<NewSession> {
+/// Resultado de una contraseña correcta.
+pub enum LoginOutcome {
+    Session(NewSession),
+    /// La cuenta tiene 2FA: token del login a medias (cookie `rp_2fa`).
+    TwoFactorRequired {
+        challenge_token: String,
+    },
+}
+
+pub async fn login(pool: &PgPool, req: LoginRequest, device: &str) -> AppResult<LoginOutcome> {
     let email = normalize_email(&req.email);
     let mut conn = pool.acquire().await?;
 
@@ -101,10 +111,15 @@ pub async fn login(pool: &PgPool, req: LoginRequest, device: &str) -> AppResult<
         return Err(AppError::InvalidCredentials);
     }
 
+    if creds.two_factor {
+        let challenge_token = two_factor::start_login(&mut conn, creds.id).await?;
+        return Ok(LoginOutcome::TwoFactorRequired { challenge_token });
+    }
+
     let tenant_id = repo::default_tenant_for(&mut conn, creds.id).await?;
     let token = session::create(&mut conn, creds.id, tenant_id, device).await?;
     tracing::info!(user_id = %creds.id, "login correcto");
-    Ok(NewSession { token, user_id: creds.id, tenant_id })
+    Ok(LoginOutcome::Session(NewSession { token, user_id: creds.id, tenant_id }))
 }
 
 pub async fn me(pool: &PgPool, user_id: Uuid, tenant_id: Option<Uuid>) -> AppResult<MeResponse> {
@@ -231,15 +246,7 @@ pub async fn change_password(
     current_session: Uuid,
     req: ChangePasswordRequest,
 ) -> AppResult<()> {
-    let mut conn = pool.acquire().await?;
-    let stored = repo::password_hash_of(&mut conn, user_id).await?;
-    drop(conn);
-    if !password::verify(req.current_password, stored).await? {
-        return Err(AppError::Validation(vec![crate::error::FieldError {
-            field: "current_password".into(),
-            message: "La contraseña actual no es correcta".into(),
-        }]));
-    }
+    require_password(pool, user_id, req.current_password, "current_password").await?;
     let new_hash = password::hash(req.new_password).await?;
 
     let mut tx = pool.begin().await?;
@@ -247,5 +254,110 @@ pub async fn change_password(
     let closed = repo::revoke_other_sessions(&mut tx, user_id, current_session).await?;
     tx.commit().await?;
     tracing::info!(%user_id, closed_sessions = closed, "contraseña cambiada");
+    Ok(())
+}
+
+/// Confirma la identidad con la contraseña actual antes de una operación sensible.
+/// Si no coincide, responde 422 señalando `field`.
+pub async fn require_password(
+    pool: &PgPool,
+    user_id: Uuid,
+    candidate: String,
+    field: &str,
+) -> AppResult<()> {
+    let mut conn = pool.acquire().await?;
+    let stored = repo::password_hash_of(&mut conn, user_id).await?;
+    // No retener la conexión durante Argon2.
+    drop(conn);
+    if password::verify(candidate, stored).await? {
+        return Ok(());
+    }
+    tracing::info!(%user_id, "contraseña de confirmación incorrecta");
+    Err(AppError::Validation(vec![crate::error::FieldError {
+        field: field.into(),
+        message: "La contraseña no es correcta".into(),
+    }]))
+}
+
+// --- Cambio de email -------------------------------------------------------------
+
+/// Pide cambiar el email: el enlace va a la dirección nueva y la antigua recibe un aviso.
+/// El email no cambia hasta abrir el enlace.
+pub async fn request_email_change(
+    pool: &PgPool,
+    mailer: &Mailer,
+    public_url: &str,
+    user_id: Uuid,
+    req: ChangeEmailRequest,
+) -> AppResult<()> {
+    require_password(pool, user_id, req.password, "password").await?;
+    let new_email = normalize_email(&req.new_email);
+
+    let mut tx = pool.begin().await?;
+    let current = repo::find_user(&mut tx, user_id).await?.email;
+    if current == new_email {
+        return Err(AppError::Validation(vec![crate::error::FieldError {
+            field: "new_email".into(),
+            message: "Ya es el email de tu cuenta".into(),
+        }]));
+    }
+    if repo::email_taken(&mut tx, &new_email).await? {
+        return Err(email_in_use());
+    }
+    let (token, hash) = session::new_token()?;
+    repo::replace_email_change(&mut tx, user_id, &new_email, &hash, EMAIL_CHANGE_TTL_HOURS).await?;
+    tx.commit().await?;
+
+    mailer.send_in_background(Email {
+        to: new_email.clone(),
+        subject: "Confirma tu nuevo email de ReservaPro".into(),
+        text: format!(
+            "Has pedido usar este email en tu cuenta de ReservaPro.\n\n\
+             Confírmalo con este enlace (válido durante {EMAIL_CHANGE_TTL_HOURS} horas):\n\
+             {public_url}/confirmar-email?token={token}\n\n\
+             Si no fuiste tú, ignora este mensaje: la cuenta seguirá con su email actual."
+        ),
+    });
+    mailer.send_in_background(Email {
+        to: current,
+        subject: "Cambio de email solicitado en ReservaPro".into(),
+        text: format!(
+            "Se ha pedido cambiar el email de tu cuenta de ReservaPro a {new_email}.\n\
+             El cambio solo se hará si se abre el enlace enviado a esa dirección.\n\n\
+             Si no fuiste tú, cambia tu contraseña cuanto antes desde «Mi cuenta» \
+             o con «¿Olvidaste tu contraseña?»."
+        ),
+    });
+    tracing::info!(%user_id, "cambio de email solicitado");
+    Ok(())
+}
+
+fn email_in_use() -> AppError {
+    AppError::Conflict {
+        message: "Este email ya lo usa otra cuenta".into(),
+        field: Some("new_email"),
+    }
+}
+
+/// Abre el enlace del email nuevo. No requiere sesión; si la petición trae la de la
+/// cuenta (`keep_session`), esa sigue abierta y se cierran las demás.
+pub async fn confirm_email_change(
+    pool: &PgPool,
+    token: &str,
+    keep_session: Option<&str>,
+) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+    let (user_id, new_email) = repo::consume_email_change(&mut tx, &session::hash_token(token))
+        .await?
+        .ok_or_else(|| AppError::BadRequest("El enlace no es válido o ha caducado".into()))?;
+
+    repo::update_email(&mut tx, user_id, &new_email).await.map_err(|e| {
+        if is_unique_violation(&e, "users_email_key") { email_in_use() } else { e.into() }
+    })?;
+    repo::invalidate_mailed_tokens(&mut tx, user_id).await?;
+    let keep = keep_session.map(session::hash_token);
+    let closed = repo::revoke_sessions_except_token(&mut tx, user_id, keep.as_deref()).await?;
+    tx.commit().await?;
+    tracing::info!(%user_id, closed_sessions = closed, "email cambiado");
     Ok(())
 }

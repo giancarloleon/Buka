@@ -22,6 +22,8 @@ use crate::{
 pub const SESSION_COOKIE: &str = "rp_session";
 pub const CSRF_COOKIE: &str = "rp_csrf";
 pub const CSRF_HEADER: &str = "x-csrf-token";
+/// Login a medias (contraseña correcta, falta el código de la 2FA).
+pub const CHALLENGE_COOKIE: &str = "rp_2fa";
 
 const IDLE_TIMEOUT_DAYS: i32 = 7;
 const ABSOLUTE_TIMEOUT_DAYS: i64 = 30;
@@ -100,6 +102,15 @@ fn base_cookie(name: &'static str, value: String, secure: bool) -> Cookie<'stati
 pub fn session_cookie(token: String, secure: bool) -> Cookie<'static> {
     let mut cookie = base_cookie(SESSION_COOKIE, token, secure);
     cookie.set_http_only(true);
+    cookie
+}
+
+/// Cookie del login a medias: `HttpOnly` y de vida corta, como el reto en BD.
+pub fn challenge_cookie(token: String, secure: bool) -> Cookie<'static> {
+    let mut cookie = session_cookie(token, secure);
+    cookie.set_name(CHALLENGE_COOKIE);
+    cookie
+        .set_max_age(time::Duration::minutes(i64::from(super::two_factor::CHALLENGE_TTL_MINUTES)));
     cookie
 }
 
@@ -212,6 +223,14 @@ mod tests {
         assert_eq!(c.http_only(), Some(true));
         assert_eq!(c.secure(), Some(true));
         assert_eq!(c.same_site(), Some(SameSite::Lax));
+    }
+
+    #[test]
+    fn challenge_cookie_is_http_only_and_short_lived() {
+        let c = challenge_cookie("t".into(), true);
+        assert_eq!(c.name(), CHALLENGE_COOKIE);
+        assert_eq!(c.http_only(), Some(true));
+        assert_eq!(c.max_age(), Some(time::Duration::minutes(5)));
     }
 
     #[test]

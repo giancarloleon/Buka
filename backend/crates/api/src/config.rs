@@ -43,7 +43,22 @@ pub struct Config {
     /// Activar solo detrás de un reverse proxy que sobrescriba esa cabecera.
     pub trust_proxy_headers: bool,
     pub smtp: SmtpConfig,
+    /// Clave AES-256 con la que se cifran los secretos de la verificación en dos pasos.
+    pub totp_key: SecretKey,
 }
+
+/// Clave de 32 bytes. Su `Debug` no la muestra.
+#[derive(Clone)]
+pub struct SecretKey(pub [u8; 32]);
+
+impl std::fmt::Debug for SecretKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<redacted>")
+    }
+}
+
+/// Clave solo para desarrollo y tests. En producción `TOTP_ENCRYPTION_KEY` es obligatoria.
+const DEV_TOTP_KEY: [u8; 32] = *b"reservapro-dev-totp-key-32-bytes";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SmtpTls {
@@ -91,6 +106,7 @@ impl std::fmt::Debug for Config {
             .field("cookie_secure", &self.cookie_secure)
             .field("trust_proxy_headers", &self.trust_proxy_headers)
             .field("smtp", &self.smtp)
+            .field("totp_key", &self.totp_key)
             .finish()
     }
 }
@@ -198,6 +214,17 @@ impl Config {
             }
         }
 
+        let totp_key = match get("TOTP_ENCRYPTION_KEY").filter(|s| !s.is_empty()) {
+            Some(raw) => SecretKey(parse_key(&raw).ok_or_else(|| ConfigError::Invalid {
+                name: "TOTP_ENCRYPTION_KEY",
+                reason: "debe ser 32 bytes en base64 (p. ej. `openssl rand -base64 32`)".into(),
+            })?),
+            None if environment == Environment::Production => {
+                return Err(ConfigError::Missing("TOTP_ENCRYPTION_KEY"));
+            }
+            None => SecretKey(DEV_TOTP_KEY),
+        };
+
         Ok(Self {
             environment,
             bind_addr,
@@ -210,8 +237,14 @@ impl Config {
             cookie_secure,
             trust_proxy_headers,
             smtp,
+            totp_key,
         })
     }
+}
+
+fn parse_key(raw: &str) -> Option<[u8; 32]> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    STANDARD.decode(raw.trim()).ok()?.try_into().ok()
 }
 
 fn parse_or<T: std::str::FromStr>(
@@ -287,7 +320,27 @@ mod tests {
         let err = Config::from_lookup(lookup(&base)).unwrap_err();
         assert!(matches!(err, ConfigError::Invalid { name: "SMTP_TLS", .. }));
 
-        assert!(Config::from_lookup(lookup(&[base[0], base[1], ("SMTP_TLS", "tls")])).is_ok());
+        let key = ("TOTP_ENCRYPTION_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=");
+        assert!(Config::from_lookup(lookup(&[base[0], base[1], ("SMTP_TLS", "tls"), key])).is_ok());
+    }
+
+    #[test]
+    fn production_requires_a_valid_totp_key() {
+        let base =
+            [("DATABASE_URL", "postgres://x"), ("APP_ENV", "production"), ("SMTP_TLS", "tls")];
+        let err = Config::from_lookup(lookup(&base)).unwrap_err();
+        assert!(matches!(err, ConfigError::Missing("TOTP_ENCRYPTION_KEY")));
+
+        let short = ("TOTP_ENCRYPTION_KEY", "c2hvcnQ=");
+        let err = Config::from_lookup(lookup(&[base[0], base[1], base[2], short])).unwrap_err();
+        assert!(matches!(err, ConfigError::Invalid { name: "TOTP_ENCRYPTION_KEY", .. }));
+
+        let key = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
+        let cfg =
+            Config::from_lookup(lookup(&[base[0], base[1], base[2], ("TOTP_ENCRYPTION_KEY", key)]))
+                .unwrap();
+        assert_eq!(&cfg.totp_key.0, b"0123456789abcdef0123456789abcdef");
+        assert!(!format!("{cfg:?}").contains(key));
     }
 
     #[test]
