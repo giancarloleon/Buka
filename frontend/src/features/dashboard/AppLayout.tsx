@@ -1,4 +1,13 @@
-import { CalendarDays, CalendarRange, Contact, LogOut, Scissors, Settings, Users } from 'lucide-react'
+import {
+  CalendarDays,
+  CalendarRange,
+  Contact,
+  LayoutDashboard,
+  LogOut,
+  Scissors,
+  Settings,
+  Users,
+} from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
@@ -7,8 +16,9 @@ import { useLogout, useMe } from '@/features/auth/api'
 const roleLabels = { owner: 'Propietario', admin: 'Administrador', employee: 'Empleado' } as const
 
 const navItems = [
-  { to: '/app', label: 'Inicio', icon: CalendarDays, end: true },
-  { to: '/app/agenda', label: 'Agenda', icon: CalendarRange, end: false },
+  { to: '/app', label: 'Inicio', icon: LayoutDashboard, end: true },
+  { to: '/app/agenda', label: 'Agenda', icon: CalendarDays, end: false },
+  { to: '/app/calendar', label: 'Calendario', icon: CalendarRange, end: false },
   { to: '/app/customers', label: 'Clientes', icon: Contact, end: false },
   { to: '/app/services', label: 'Servicios', icon: Scissors, end: false },
   { to: '/app/employees', label: 'Empleados', icon: Users, end: false },

@@ -1,33 +1,218 @@
-import { CalendarDays } from 'lucide-react'
+import { CalendarDays, Clock } from 'lucide-react'
+import { useState } from 'react'
 import { Link } from 'react-router'
-import { useMe } from '@/features/auth/api'
+import { EmptyState } from '@/components/empty-state'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { useCanManage, useMe } from '@/features/auth/api'
+import { FormAlert } from '@/features/auth/components/FormAlert'
+import { useMainBranch } from '@/features/branches/api'
+import { useBookings } from '@/features/bookings/api'
+import { isOnLocalDate, wideRange } from '@/features/bookings/agenda'
+import { StatusBadge } from '@/features/bookings/StatusBadge'
+import { formatTime, todayIn } from '@/shared/lib/datetime'
+import { formatMoney } from '@/shared/lib/money'
+import { useDashboardSummary } from './api'
+import { DailyChart } from './DailyChart'
+import { type PeriodId, periodRange, periods } from './periods'
+import { RankedBars } from './RankedBars'
 
-/** Inicio del panel. Las métricas y el calendario llegan en la F3.6. */
 export function DashboardHome() {
   const { data: me } = useMe()
+  const { data: branch, isPending } = useMainBranch()
+  const canSeeReports = useCanManage()
   const firstName = me?.user.full_name.split(' ')[0]
 
   return (
     <div className="grid gap-6">
       <h1 className="text-2xl font-semibold tracking-tight">Hola, {firstName}</h1>
-      <section className="grid place-items-center gap-3 rounded-xl border border-dashed bg-background px-6 py-16 text-center">
-        <CalendarDays aria-hidden="true" className="size-10 text-muted-foreground" />
-        <h2 className="font-medium">Aún no hay reservas</h2>
-        <p className="max-w-sm text-sm text-muted-foreground">
-          Prepara tu negocio para recibir reservas: define tus servicios, tu equipo y tu horario.
-        </p>
-        <div className="flex flex-wrap justify-center gap-4 text-sm font-medium">
-          <Link to="/app/services" className="text-primary hover:underline">
-            Servicios
-          </Link>
-          <Link to="/app/employees" className="text-primary hover:underline">
-            Empleados
-          </Link>
-          <Link to="/app/settings" className="text-primary hover:underline">
-            Horario
-          </Link>
-        </div>
-      </section>
+      {isPending || !branch ? (
+        <p className="text-sm text-muted-foreground">Cargando…</p>
+      ) : (
+        <>
+          <TodayPanel timezone={branch.timezone} />
+          {canSeeReports && <Reports timezone={branch.timezone} />}
+        </>
+      )}
     </div>
+  )
+}
+
+/** Citas de hoy: lo primero que mira cualquier rol al abrir el panel. */
+function TodayPanel({ timezone }: { timezone: string }) {
+  const today = todayIn(timezone)
+  const { data, isPending, isError } = useBookings(wideRange(today))
+  // "Ahora" fijado al montar: separa las citas que quedan de las ya pasadas.
+  const [now] = useState(() => new Date().toISOString())
+  const todays = (data ?? []).filter((b) => isOnLocalDate(b, today) && b.status !== 'cancelled')
+  const upcoming = todays.filter((b) => b.ends_at > now && b.status !== 'no_show')
+
+  return (
+    <Card>
+      <CardHeader className="flex-row items-center justify-between">
+        <CardTitle>Hoy</CardTitle>
+        <Link to="/app/agenda" className="text-sm font-medium text-primary hover:underline">
+          Ver agenda
+        </Link>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        {isError && <FormAlert message="No se pudieron cargar las citas de hoy." />}
+        {isPending ? (
+          <p className="text-sm text-muted-foreground">Cargando…</p>
+        ) : todays.length === 0 ? (
+          <EmptyState
+            icon={CalendarDays}
+            title="Hoy no hay citas"
+            description="Comparte tu página de reservas o crea una desde la agenda."
+          />
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground">
+              {todays.length} {todays.length === 1 ? 'cita' : 'citas'} hoy · {upcoming.length} por atender
+            </p>
+            {upcoming.length === 0 ? (
+              <p className="text-sm">No quedan más citas por hoy.</p>
+            ) : (
+              <ul className="divide-y rounded-lg border">
+                {upcoming.slice(0, 6).map((b) => (
+                  <li key={b.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-sm">
+                    <span className="inline-flex w-14 items-center gap-1 font-medium tabular-nums">
+                      <Clock aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                      {formatTime(b.starts_at, b.timezone)}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="font-medium">{b.customer_name}</span>
+                      <span className="text-muted-foreground">
+                        {' '}
+                        · {b.service_name} · {b.employee_name}
+                      </span>
+                    </span>
+                    <StatusBadge status={b.status} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function percent(part: number, total: number): string {
+  return total === 0 ? '—' : `${Math.round((part / total) * 100)} %`
+}
+
+/** Indicadores del periodo: solo propietario y administradores (incluyen ingresos). */
+function Reports({ timezone }: { timezone: string }) {
+  const [period, setPeriod] = useState<PeriodId>('this_week')
+  const range = periodRange(period, todayIn(timezone))
+  const { data, isPending, isError } = useDashboardSummary(range, true)
+
+  return (
+    <section aria-labelledby="reports-title" className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="reports-title" className="text-lg font-semibold">
+          Indicadores
+        </h2>
+        <div
+          role="radiogroup"
+          aria-label="Periodo"
+          className="flex flex-wrap gap-1 rounded-lg border bg-background p-1"
+        >
+          {periods.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              role="radio"
+              aria-checked={period === p.id}
+              onClick={() => setPeriod(p.id)}
+              className={
+                period === p.id
+                  ? 'rounded-md bg-primary px-2.5 py-1 text-sm font-medium text-primary-foreground'
+                  : 'rounded-md px-2.5 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground'
+              }
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {isError && <FormAlert message="No se pudieron cargar los indicadores." />}
+      {isPending || !data ? (
+        <p className="text-sm text-muted-foreground">Cargando indicadores…</p>
+      ) : (
+        <>
+          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+            {[
+              {
+                label: 'Reservas',
+                value: String(data.totals.bookings - data.totals.cancelled),
+                hint: `${data.totals.cancelled} canceladas`,
+              },
+              {
+                label: 'Ingresos realizados',
+                value: formatMoney(data.totals.revenue_completed_cents, data.currency),
+                hint: `${data.totals.completed} completadas`,
+              },
+              {
+                label: 'Ingresos previstos',
+                value: formatMoney(data.totals.revenue_expected_cents, data.currency),
+                hint: `${data.totals.pending + data.totals.confirmed} por realizar`,
+              },
+              {
+                label: 'Cancelaciones',
+                value: percent(data.totals.cancelled, data.totals.bookings),
+                hint: 'del total de reservas',
+              },
+              {
+                label: 'No se presentaron',
+                value: percent(data.totals.no_show, data.totals.completed + data.totals.no_show),
+                hint: `${data.totals.no_show} de las citas ya pasadas`,
+              },
+              { label: 'Clientes nuevos', value: String(data.totals.new_customers), hint: 'en el periodo' },
+            ].map((tile) => (
+              <div key={tile.label} className="grid gap-0.5 rounded-xl border bg-card p-4">
+                <dt className="text-sm text-muted-foreground">{tile.label}</dt>
+                <dd className="text-2xl font-semibold tabular-nums">{tile.value}</dd>
+                <dd className="text-xs text-muted-foreground">{tile.hint}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Reservas por día</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <DailyChart days={data.by_day} currency={data.currency} />
+            </CardContent>
+          </Card>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+              <CardContent className="pt-6">
+                <RankedBars
+                  title="Servicios más reservados"
+                  items={data.by_service}
+                  currency={data.currency}
+                  empty="Sin reservas en el periodo."
+                />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-6">
+                <RankedBars
+                  title="Reservas por empleado"
+                  items={data.by_employee}
+                  currency={data.currency}
+                  empty="Sin reservas en el periodo."
+                />
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      )}
+    </section>
   )
 }

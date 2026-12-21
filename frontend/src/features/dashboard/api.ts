@@ -1,0 +1,45 @@
+import { useQuery } from '@tanstack/react-query'
+import { z } from 'zod'
+import { apiRequest } from '@/shared/api/client'
+
+const breakdownSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  bookings: z.number().int(),
+  revenue_cents: z.number().int(),
+})
+
+export const summarySchema = z.object({
+  timezone: z.string(),
+  currency: z.string(),
+  from_date: z.string(),
+  to_date: z.string(),
+  totals: z.object({
+    bookings: z.number().int(),
+    pending: z.number().int(),
+    confirmed: z.number().int(),
+    completed: z.number().int(),
+    cancelled: z.number().int(),
+    no_show: z.number().int(),
+    revenue_completed_cents: z.number().int(),
+    revenue_expected_cents: z.number().int(),
+    new_customers: z.number().int(),
+  }),
+  by_day: z.array(
+    z.object({ date: z.string(), bookings: z.number().int(), revenue_cents: z.number().int() }),
+  ),
+  by_service: z.array(breakdownSchema),
+  by_employee: z.array(breakdownSchema),
+})
+export type Summary = z.infer<typeof summarySchema>
+export type DayStat = Summary['by_day'][number]
+export type Breakdown = Summary['by_service'][number]
+
+export function useDashboardSummary(range: { from: string; to: string }, enabled: boolean) {
+  return useQuery({
+    queryKey: ['dashboard', 'summary', range],
+    queryFn: () =>
+      apiRequest(`/api/v1/dashboard/summary?from_date=${range.from}&to_date=${range.to}`, summarySchema),
+    enabled,
+  })
+}

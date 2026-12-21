@@ -1,0 +1,143 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { startOfWeek } from '@/features/dashboard/periods'
+import { addDays, todayIn } from '@/shared/lib/datetime'
+import { meReply, mockApi, renderApp } from '@/test/utils'
+
+const branch = {
+  id: 'b1',
+  name: 'Barbería Centro',
+  address: null,
+  phone: null,
+  timezone: 'America/Lima',
+  created_at: '2026-12-21T00:00:00Z',
+  updated_at: '2026-12-21T00:00:00Z',
+}
+const today = todayIn('America/Lima')
+/** Instante UTC de una hora local de Lima (UTC-5). */
+function lima(date: string, time: string): string {
+  const [y = 0, mo = 1, d = 1] = date.split('-').map(Number)
+  const [h = 0, m = 0] = time.split(':').map(Number)
+  return new Date(Date.UTC(y, mo - 1, d, h + 5, m)).toISOString()
+}
+function booking(id: string, date: string, from: string, to: string, extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    status: 'confirmed',
+    starts_at: lima(date, from),
+    ends_at: lima(date, to),
+    branch_id: 'b1',
+    timezone: 'America/Lima',
+    service_id: 's1',
+    service_name: 'Corte',
+    employee_id: 'e1',
+    employee_name: 'Luis',
+    customer_id: 'c1',
+    customer_name: 'Carlos Ruiz',
+    customer_phone: null,
+    customer_email: null,
+    price_cents: 2500,
+    currency: 'PEN',
+    notes: null,
+    cancellation_reason: null,
+    cancelled_at: null,
+    created_at: '2026-12-21T00:00:00Z',
+    updated_at: '2026-12-21T00:00:00Z',
+    ...extra,
+  }
+}
+const summary = {
+  timezone: 'America/Lima',
+  currency: 'PEN',
+  from_date: today,
+  to_date: today,
+  totals: {
+    bookings: 10,
+    pending: 1,
+    confirmed: 4,
+    completed: 3,
+    cancelled: 1,
+    no_show: 1,
+    revenue_completed_cents: 7500,
+    revenue_expected_cents: 12500,
+    new_customers: 4,
+  },
+  by_day: [
+    { date: '2027-01-04', bookings: 3, revenue_cents: 7500 },
+    { date: '2027-01-05', bookings: 0, revenue_cents: 0 },
+  ],
+  by_service: [{ id: 's1', name: 'Corte', bookings: 8, revenue_cents: 20000 }],
+  by_employee: [{ id: 'e1', name: 'Luis', bookings: 8, revenue_cents: 20000 }],
+}
+
+const base = (role: 'owner' | 'employee', bookings: unknown[] = []) => ({
+  'GET /api/v1/auth/me': meReply(role),
+  'GET /api/v1/branches': { status: 200, body: [branch] },
+  'GET /api/v1/bookings': { status: 200, body: bookings },
+  'GET /api/v1/dashboard/summary': { status: 200, body: summary },
+  'GET /api/v1/employees': { status: 200, body: [] },
+  'GET /api/v1/branches/b1/hours': {
+    status: 200,
+    body: { intervals: [{ weekday: 1, opens_at: '09:00', closes_at: '20:00' }] },
+  },
+})
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('inicio del panel', () => {
+  it('el propietario ve los indicadores, la gráfica y los rankings', async () => {
+    const calls = mockApi(base('owner'))
+    renderApp('/app')
+    expect(await screen.findByText('Ingresos realizados')).toBeInTheDocument()
+    const realized = screen.getByText('Ingresos realizados').parentElement as HTMLElement
+    expect(within(realized).getByText(/75,00/)).toBeInTheDocument()
+    expect(screen.getByText('10 %')).toBeInTheDocument() // cancelaciones 1/10
+    expect(screen.getByText('25 %')).toBeInTheDocument() // no presentados 1/(3+1)
+    // La gráfica tiene su tabla equivalente.
+    expect(screen.getByRole('table', { name: 'Reservas e ingresos por día' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Servicios más reservados' })).toHaveTextContent('Corte')
+
+    // Cambiar de periodo pide otro rango.
+    await userEvent.click(screen.getByRole('radio', { name: 'Últimos 30 días' }))
+    const queries = calls.filter((c) => c.path === '/api/v1/dashboard/summary').map((c) => c.query)
+    expect(queries.at(-1)).toBe(`from_date=${addDays(today, -29)}&to_date=${today}`)
+  })
+
+  it('un empleado ve las citas de hoy pero no los ingresos', async () => {
+    const calls = mockApi(base('employee', [booking('b1', today, '23:00', '23:30')]))
+    renderApp('/app')
+    expect(await screen.findByText('1 cita hoy · 1 por atender')).toBeInTheDocument()
+    expect(screen.getByText('Carlos Ruiz')).toBeInTheDocument()
+    expect(screen.queryByText('Indicadores')).not.toBeInTheDocument()
+    expect(calls.some((c) => c.path === '/api/v1/dashboard/summary')).toBe(false)
+  })
+})
+
+describe('calendario semanal', () => {
+  it('coloca cada reserva en su día y abre el detalle al pulsarla', async () => {
+    const monday = startOfWeek(today)
+    mockApi(
+      base('owner', [
+        booking('b1', monday, '10:00', '10:30'),
+        booking('b2', monday, '10:00', '10:30', { customer_name: 'Ana Torres', employee_name: 'Marta' }),
+        booking('b3', addDays(monday, 2), '16:00', '16:45', { customer_name: 'Pedro Salas' }),
+        booking('x', monday, '11:00', '11:30', { status: 'cancelled', customer_name: 'Cancelado' }),
+      ]),
+    )
+    renderApp('/app/calendar')
+    const mondayLabel = new Intl.DateTimeFormat('es', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      timeZone: 'UTC',
+    }).format(new Date(`${monday}T12:00:00Z`))
+    const mondayColumn = await screen.findByRole('region', { name: mondayLabel })
+    // Las canceladas no se muestran.
+    expect(await within(mondayColumn).findAllByRole('button')).toHaveLength(2)
+    expect(within(mondayColumn).queryByText(/Pedro Salas/)).not.toBeInTheDocument()
+
+    await userEvent.click(within(mondayColumn).getByRole('button', { name: /Ana Torres/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Ana Torres')).toBeInTheDocument()
+  })
+})
