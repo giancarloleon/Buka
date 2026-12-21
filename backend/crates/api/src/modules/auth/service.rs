@@ -1,0 +1,157 @@
+//! Casos de uso de autenticación. Sin conocimiento de HTTP ni de cookies.
+
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use super::{
+    dto::{
+        ForgotPasswordRequest, LoginRequest, MeResponse, RegisterRequest, ResetPasswordRequest,
+        normalize_email,
+    },
+    password, repo, session,
+};
+use crate::{
+    authz::Role,
+    error::{AppError, AppResult, is_unique_violation},
+    mail::{Email, Mailer},
+};
+
+const RESET_TOKEN_TTL_MINUTES: i32 = 30;
+
+/// Resultado de autenticarse: el token para la cookie y a quién pertenece.
+pub struct NewSession {
+    pub token: String,
+    pub user_id: Uuid,
+    pub tenant_id: Option<Uuid>,
+}
+
+pub async fn register(pool: &PgPool, req: RegisterRequest) -> AppResult<NewSession> {
+    let email = normalize_email(&req.email);
+    let slug = req.business_slug.trim().to_lowercase();
+    // Se calcula antes de abrir la transacción: no retener conexiones durante Argon2.
+    let password_hash = password::hash(req.password).await?;
+
+    let mut tx = pool.begin().await?;
+
+    let user_id = repo::insert_user(&mut tx, &email, &password_hash, req.full_name.trim())
+        .await
+        .map_err(|e| {
+            if is_unique_violation(&e, "users_email_key") {
+                AppError::Conflict {
+                    message: "Este email ya está registrado".into(),
+                    field: Some("email"),
+                }
+            } else {
+                e.into()
+            }
+        })?;
+
+    let tenant_id = repo::insert_tenant(
+        &mut tx,
+        repo::NewTenant {
+            slug: &slug,
+            name: req.business_name.trim(),
+            business_type: req.business_type,
+            timezone: &req.timezone,
+            currency: &req.currency,
+        },
+    )
+    .await
+    .map_err(|e| {
+        if is_unique_violation(&e, "tenants_slug_key") {
+            AppError::Conflict {
+                message: "Esta dirección ya está en uso; elige otra".into(),
+                field: Some("business_slug"),
+            }
+        } else {
+            e.into()
+        }
+    })?;
+
+    repo::insert_membership(&mut tx, tenant_id, user_id, Role::Owner).await?;
+    let token = session::create(&mut tx, user_id, Some(tenant_id)).await?;
+    tx.commit().await?;
+
+    tracing::info!(%user_id, %tenant_id, "negocio registrado");
+    Ok(NewSession { token, user_id, tenant_id: Some(tenant_id) })
+}
+
+pub async fn login(pool: &PgPool, req: LoginRequest) -> AppResult<NewSession> {
+    let email = normalize_email(&req.email);
+    let mut conn = pool.acquire().await?;
+
+    let Some(creds) = repo::find_credentials(&mut conn, &email).await? else {
+        // Mismo coste que con un usuario real: no revelar qué emails existen.
+        password::verify_dummy(req.password).await;
+        return Err(AppError::InvalidCredentials);
+    };
+
+    if !password::verify(req.password, creds.password_hash).await? {
+        tracing::info!(user_id = %creds.id, "login fallido: contraseña incorrecta");
+        return Err(AppError::InvalidCredentials);
+    }
+
+    let tenant_id = repo::default_tenant_for(&mut conn, creds.id).await?;
+    let token = session::create(&mut conn, creds.id, tenant_id).await?;
+    tracing::info!(user_id = %creds.id, "login correcto");
+    Ok(NewSession { token, user_id: creds.id, tenant_id })
+}
+
+pub async fn me(pool: &PgPool, user_id: Uuid, tenant_id: Option<Uuid>) -> AppResult<MeResponse> {
+    let mut conn = pool.acquire().await?;
+    let user = repo::find_user(&mut conn, user_id).await?;
+    let tenant = match tenant_id {
+        Some(id) => repo::find_tenant_summary(&mut conn, id, user_id).await?,
+        None => None,
+    };
+    Ok(MeResponse { user, tenant })
+}
+
+/// Siempre termina bien para el cliente: la respuesta no revela si el email existe.
+pub async fn forgot_password(
+    pool: &PgPool,
+    mailer: &Mailer,
+    public_url: &str,
+    req: ForgotPasswordRequest,
+) -> AppResult<()> {
+    let email = normalize_email(&req.email);
+    let mut tx = pool.begin().await?;
+
+    let Some(user_id) = repo::find_user_id_by_email(&mut tx, &email).await? else {
+        return Ok(());
+    };
+
+    let (token, hash) = session::new_token()?;
+    repo::replace_reset_token(&mut tx, user_id, &hash, RESET_TOKEN_TTL_MINUTES).await?;
+    tx.commit().await?;
+
+    mailer.send_in_background(Email {
+        to: email,
+        subject: "Restablece tu contraseña de ReservaPro".into(),
+        text: format!(
+            "Hemos recibido una solicitud para restablecer tu contraseña.\n\n\
+             Abre este enlace (válido durante {RESET_TOKEN_TTL_MINUTES} minutos):\n\
+             {public_url}/reset-password?token={token}\n\n\
+             Si no fuiste tú, ignora este mensaje: tu contraseña no cambiará."
+        ),
+    });
+    tracing::info!(%user_id, "enlace de recuperación de contraseña generado");
+    Ok(())
+}
+
+pub async fn reset_password(pool: &PgPool, req: ResetPasswordRequest) -> AppResult<()> {
+    let new_hash = password::hash(req.new_password).await?;
+    let mut tx = pool.begin().await?;
+
+    let user_id = repo::consume_reset_token(&mut tx, &session::hash_token(&req.token))
+        .await?
+        .ok_or_else(|| AppError::BadRequest("El enlace no es válido o ha caducado".into()))?;
+
+    repo::update_password(&mut tx, user_id, &new_hash).await?;
+    // Si alguien tenía la sesión robada, deja de servirle.
+    session::revoke_all_for_user(&mut tx, user_id).await?;
+    tx.commit().await?;
+
+    tracing::info!(%user_id, "contraseña restablecida; sesiones revocadas");
+    Ok(())
+}

@@ -1,0 +1,38 @@
+//! Acceso a datos de empresas. Todas las funciones exigen el `tenant_id` y se
+//! ejecutan sobre una transacción con RLS (`TenantCtx::begin`).
+
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use super::dto::{TenantResponse, UpdateTenantRequest};
+
+pub async fn find(conn: &mut PgConnection, tenant_id: Uuid) -> sqlx::Result<TenantResponse> {
+    sqlx::query_as::<_, TenantResponse>(
+        "SELECT id, slug, name, business_type, timezone, currency, created_at, updated_at
+         FROM tenants WHERE id = $1",
+    )
+    .bind(tenant_id)
+    .fetch_one(conn)
+    .await
+}
+
+pub async fn update(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    changes: &UpdateTenantRequest,
+) -> sqlx::Result<TenantResponse> {
+    sqlx::query_as::<_, TenantResponse>(
+        "UPDATE tenants SET
+             name = COALESCE($2, name),
+             timezone = COALESCE($3, timezone),
+             currency = COALESCE($4, currency)
+         WHERE id = $1
+         RETURNING id, slug, name, business_type, timezone, currency, created_at, updated_at",
+    )
+    .bind(tenant_id)
+    .bind(changes.name.as_deref().map(str::trim))
+    .bind(changes.timezone.as_deref())
+    .bind(changes.currency.as_deref())
+    .fetch_one(conn)
+    .await
+}

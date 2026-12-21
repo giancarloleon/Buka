@@ -18,3 +18,10 @@ dbg_macro = "warn"
 
 [profile.dev.package.sqlx-macros]
 opt-level = 3
+
+# Argon2 sin optimizar es ~10x más lento: haría los tests muy lentos.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

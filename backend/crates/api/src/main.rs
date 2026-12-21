@@ -1,6 +1,6 @@
-use std::sync::Arc;
+use std::{net::SocketAddr, sync::Arc};
 
-use api::{app, config::Config, db, state::AppState, telemetry};
+use api::{app, config::Config, db, mail::Mailer, state::AppState, telemetry};
 use tokio::net::TcpListener;
 
 #[tokio::main]
@@ -20,14 +20,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     db::MIGRATOR.run(&pool).await.map_err(|e| format!("fallo al aplicar migraciones: {e}"))?;
     tracing::info!("migraciones aplicadas");
 
-    let state = AppState { db: pool, config: Arc::new(config) };
+    let mailer = Mailer::smtp(&config.smtp)?;
+    let state = AppState { db: pool, config: Arc::new(config), mailer };
     let addr = state.config.bind_addr;
     let router = app::build(state);
 
     let listener = TcpListener::bind(addr).await?;
     tracing::info!(%addr, "API escuchando");
 
-    axum::serve(listener, router).with_graceful_shutdown(shutdown_signal()).await?;
+    // `ConnectInfo` da la IP del cliente al rate limiting.
+    axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
     tracing::info!("apagado ordenado completado");
     Ok(())
 }

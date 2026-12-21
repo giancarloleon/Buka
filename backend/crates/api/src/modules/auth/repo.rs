@@ -1,0 +1,189 @@
+//! SQL del módulo de autenticación. Estas consultas no tienen empresa activa
+//! (login, registro), así que se ejecutan con el rol de conexión, sin RLS.
+
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use super::dto::{TenantSummary, UserDto};
+use crate::{authz::Role, modules::tenants::domain::BusinessType};
+
+#[derive(sqlx::FromRow)]
+pub struct Credentials {
+    pub id: Uuid,
+    pub password_hash: String,
+}
+
+pub async fn insert_user(
+    conn: &mut PgConnection,
+    email: &str,
+    password_hash: &str,
+    full_name: &str,
+) -> sqlx::Result<Uuid> {
+    sqlx::query_scalar(
+        "INSERT INTO users (email, password_hash, full_name) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(email)
+    .bind(password_hash)
+    .bind(full_name)
+    .fetch_one(conn)
+    .await
+}
+
+pub struct NewTenant<'a> {
+    pub slug: &'a str,
+    pub name: &'a str,
+    pub business_type: BusinessType,
+    pub timezone: &'a str,
+    pub currency: &'a str,
+}
+
+pub async fn insert_tenant(conn: &mut PgConnection, t: NewTenant<'_>) -> sqlx::Result<Uuid> {
+    sqlx::query_scalar(
+        "INSERT INTO tenants (slug, name, business_type, timezone, currency)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id",
+    )
+    .bind(t.slug)
+    .bind(t.name)
+    .bind(t.business_type)
+    .bind(t.timezone)
+    .bind(t.currency)
+    .fetch_one(conn)
+    .await
+}
+
+pub async fn insert_membership(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    user_id: Uuid,
+    role: Role,
+) -> sqlx::Result<()> {
+    sqlx::query("INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, $3)")
+        .bind(tenant_id)
+        .bind(user_id)
+        .bind(role)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+pub async fn find_credentials(
+    conn: &mut PgConnection,
+    email: &str,
+) -> sqlx::Result<Option<Credentials>> {
+    sqlx::query_as("SELECT id, password_hash FROM users WHERE email = $1")
+        .bind(email)
+        .fetch_optional(conn)
+        .await
+}
+
+pub async fn find_user_id_by_email(
+    conn: &mut PgConnection,
+    email: &str,
+) -> sqlx::Result<Option<Uuid>> {
+    sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
+        .bind(email)
+        .fetch_optional(conn)
+        .await
+}
+
+/// Empresa por defecto al iniciar sesión: la membresía más antigua.
+pub async fn default_tenant_for(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+) -> sqlx::Result<Option<Uuid>> {
+    sqlx::query_scalar(
+        "SELECT tenant_id FROM memberships WHERE user_id = $1 ORDER BY created_at, tenant_id LIMIT 1",
+    )
+    .bind(user_id)
+    .fetch_optional(conn)
+    .await
+}
+
+pub async fn find_user(conn: &mut PgConnection, user_id: Uuid) -> sqlx::Result<UserDto> {
+    sqlx::query_as(
+        "SELECT id, email::text AS email, full_name, is_superadmin FROM users WHERE id = $1",
+    )
+    .bind(user_id)
+    .fetch_one(conn)
+    .await
+}
+
+pub async fn find_tenant_summary(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    user_id: Uuid,
+) -> sqlx::Result<Option<TenantSummary>> {
+    sqlx::query_as(
+        "SELECT t.id, t.slug, t.name, m.role
+         FROM tenants t JOIN memberships m ON m.tenant_id = t.id
+         WHERE t.id = $1 AND m.user_id = $2",
+    )
+    .bind(tenant_id)
+    .bind(user_id)
+    .fetch_optional(conn)
+    .await
+}
+
+pub async fn update_password(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    hash: &str,
+) -> sqlx::Result<()> {
+    sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
+        .bind(user_id)
+        .bind(hash)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+// --- Recuperación de contraseña -------------------------------------------
+
+pub async fn replace_reset_token(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    token_hash: &[u8],
+    ttl_minutes: i32,
+) -> sqlx::Result<()> {
+    // Solo el último enlace enviado es válido.
+    sqlx::query(
+        "UPDATE password_reset_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+         VALUES ($1, $2, now() + make_interval(mins => $3))",
+    )
+    .bind(user_id)
+    .bind(token_hash)
+    .bind(ttl_minutes)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Consume un token vigente y devuelve su usuario. `FOR UPDATE` impide que dos
+/// peticiones simultáneas usen el mismo token.
+pub async fn consume_reset_token(
+    conn: &mut PgConnection,
+    token_hash: &[u8],
+) -> sqlx::Result<Option<Uuid>> {
+    let user_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT user_id FROM password_reset_tokens
+         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+         FOR UPDATE",
+    )
+    .bind(token_hash)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    if user_id.is_some() {
+        sqlx::query("UPDATE password_reset_tokens SET used_at = now() WHERE token_hash = $1")
+            .bind(token_hash)
+            .execute(conn)
+            .await?;
+    }
+    Ok(user_id)
+}

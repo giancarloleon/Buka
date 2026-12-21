@@ -35,6 +35,45 @@ pub struct Config {
     pub cors_allowed_origins: Vec<String>,
     pub request_timeout: Duration,
     pub log_format: LogFormat,
+    /// URL pública del frontend; se usa para construir enlaces en los correos.
+    pub app_public_url: String,
+    /// Marca las cookies como `Secure`. Obligatorio en producción.
+    pub cookie_secure: bool,
+    /// Confía en `X-Forwarded-For` para obtener la IP del cliente (rate limiting).
+    /// Activar solo detrás de un reverse proxy que sobrescriba esa cabecera.
+    pub trust_proxy_headers: bool,
+    pub smtp: SmtpConfig,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SmtpTls {
+    /// Sin cifrado: solo para Mailpit en local.
+    None,
+    StartTls,
+    Tls,
+}
+
+#[derive(Clone)]
+pub struct SmtpConfig {
+    pub host: String,
+    pub port: u16,
+    pub username: Option<String>,
+    pub password: Option<String>,
+    pub tls: SmtpTls,
+    pub from: String,
+}
+
+impl std::fmt::Debug for SmtpConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SmtpConfig")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("username", &self.username)
+            .field("password", &self.password.as_ref().map(|_| "<redacted>"))
+            .field("tls", &self.tls)
+            .field("from", &self.from)
+            .finish()
+    }
 }
 
 // `Debug` manual: `database_url` contiene credenciales y no debe imprimirse.
@@ -48,6 +87,10 @@ impl std::fmt::Debug for Config {
             .field("cors_allowed_origins", &self.cors_allowed_origins)
             .field("request_timeout", &self.request_timeout)
             .field("log_format", &self.log_format)
+            .field("app_public_url", &self.app_public_url)
+            .field("cookie_secure", &self.cookie_secure)
+            .field("trust_proxy_headers", &self.trust_proxy_headers)
+            .field("smtp", &self.smtp)
             .finish()
     }
 }
@@ -113,6 +156,48 @@ impl Config {
             }
         };
 
+        let app_public_url = get("APP_PUBLIC_URL")
+            .unwrap_or_else(|| "http://localhost:5173".into())
+            .trim_end_matches('/')
+            .to_string();
+        let cookie_secure = parse_or("COOKIE_SECURE", &get, true)?;
+        let trust_proxy_headers = parse_or("TRUST_PROXY_HEADERS", &get, false)?;
+
+        let smtp_tls = match get("SMTP_TLS").as_deref().unwrap_or("none") {
+            "none" => SmtpTls::None,
+            "starttls" => SmtpTls::StartTls,
+            "tls" => SmtpTls::Tls,
+            other => {
+                return Err(ConfigError::Invalid {
+                    name: "SMTP_TLS",
+                    reason: format!("'{other}' no es none|starttls|tls"),
+                });
+            }
+        };
+        let smtp = SmtpConfig {
+            host: get("SMTP_HOST").unwrap_or_else(|| "localhost".into()),
+            port: parse_or("SMTP_PORT", &get, 1025)?,
+            username: get("SMTP_USERNAME").filter(|s| !s.is_empty()),
+            password: get("SMTP_PASSWORD").filter(|s| !s.is_empty()),
+            tls: smtp_tls,
+            from: get("MAIL_FROM").unwrap_or_else(|| "ReservaPro <no-reply@localhost>".into()),
+        };
+
+        if environment == Environment::Production {
+            if !cookie_secure {
+                return Err(ConfigError::Invalid {
+                    name: "COOKIE_SECURE",
+                    reason: "debe ser true en producción".into(),
+                });
+            }
+            if smtp.tls == SmtpTls::None {
+                return Err(ConfigError::Invalid {
+                    name: "SMTP_TLS",
+                    reason: "SMTP sin cifrar no está permitido en producción".into(),
+                });
+            }
+        }
+
         Ok(Self {
             environment,
             bind_addr,
@@ -121,6 +206,10 @@ impl Config {
             cors_allowed_origins,
             request_timeout: Duration::from_secs(timeout_secs),
             log_format,
+            app_public_url,
+            cookie_secure,
+            trust_proxy_headers,
+            smtp,
         })
     }
 }
@@ -186,6 +275,29 @@ mod tests {
         ]))
         .unwrap_err();
         assert!(matches!(err, ConfigError::Invalid { name: "CORS_ALLOWED_ORIGINS", .. }));
+    }
+
+    #[test]
+    fn production_requires_secure_cookies_and_smtp_tls() {
+        let base = [("DATABASE_URL", "postgres://x"), ("APP_ENV", "production")];
+        let err = Config::from_lookup(lookup(&[base[0], base[1], ("COOKIE_SECURE", "false")]))
+            .unwrap_err();
+        assert!(matches!(err, ConfigError::Invalid { name: "COOKIE_SECURE", .. }));
+
+        let err = Config::from_lookup(lookup(&base)).unwrap_err();
+        assert!(matches!(err, ConfigError::Invalid { name: "SMTP_TLS", .. }));
+
+        assert!(Config::from_lookup(lookup(&[base[0], base[1], ("SMTP_TLS", "tls")])).is_ok());
+    }
+
+    #[test]
+    fn debug_redacts_smtp_password() {
+        let cfg = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("SMTP_PASSWORD", "smtp-secret"),
+        ]))
+        .unwrap();
+        assert!(!format!("{cfg:?}").contains("smtp-secret"));
     }
 
     #[test]

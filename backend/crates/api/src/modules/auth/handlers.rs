@@ -1,0 +1,136 @@
+//! Capa HTTP de autenticación: cookies, códigos de estado y documentación OpenAPI.
+
+use axum::{Json, extract::State, http::StatusCode};
+use axum_extra::extract::cookie::CookieJar;
+
+use super::{
+    dto::{
+        CsrfResponse, ForgotPasswordRequest, LoginRequest, MeResponse, MessageResponse,
+        RegisterRequest, ResetPasswordRequest,
+    },
+    service,
+    session::{self, AuthSession, CSRF_COOKIE, SESSION_COOKIE},
+};
+use crate::{error::AppResult, extract::ValidatedJson, state::AppState};
+
+/// Devuelve el token CSRF (y lo crea si no existe). El frontend lo llama al
+/// arrancar y lo envía en la cabecera `X-CSRF-Token` de cada mutación.
+#[utoipa::path(get, path = "/api/v1/auth/csrf", tag = "auth",
+    responses((status = 200, body = CsrfResponse)))]
+pub async fn csrf(
+    State(state): State<AppState>,
+    jar: CookieJar,
+) -> AppResult<(CookieJar, Json<CsrfResponse>)> {
+    if let Some(existing) =
+        jar.get(CSRF_COOKIE).map(|c| c.value().to_string()).filter(|v| !v.is_empty())
+    {
+        return Ok((jar, Json(CsrfResponse { csrf_token: existing })));
+    }
+    let (token, _) = session::new_token()?;
+    let jar = jar.add(session::csrf_cookie(token.clone(), state.config.cookie_secure));
+    Ok((jar, Json(CsrfResponse { csrf_token: token })))
+}
+
+#[utoipa::path(post, path = "/api/v1/auth/register", tag = "auth",
+    request_body = RegisterRequest,
+    responses(
+        (status = 201, body = MeResponse),
+        (status = 409, description = "Email o dirección ya en uso", body = crate::error::ErrorBody),
+        (status = 422, body = crate::error::ErrorBody),
+        (status = 429, body = crate::error::ErrorBody)
+    ))]
+pub async fn register(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    ValidatedJson(req): ValidatedJson<RegisterRequest>,
+) -> AppResult<(StatusCode, CookieJar, Json<MeResponse>)> {
+    let new = service::register(&state.db, req).await?;
+    let (jar, me) = start_session(&state, jar, new).await?;
+    Ok((StatusCode::CREATED, jar, Json(me)))
+}
+
+#[utoipa::path(post, path = "/api/v1/auth/login", tag = "auth",
+    request_body = LoginRequest,
+    responses(
+        (status = 200, body = MeResponse),
+        (status = 401, description = "Credenciales incorrectas", body = crate::error::ErrorBody),
+        (status = 429, body = crate::error::ErrorBody)
+    ))]
+pub async fn login(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    ValidatedJson(req): ValidatedJson<LoginRequest>,
+) -> AppResult<(CookieJar, Json<MeResponse>)> {
+    let new = service::login(&state.db, req).await?;
+    let (jar, me) = start_session(&state, jar, new).await?;
+    Ok((jar, Json(me)))
+}
+
+/// Idempotente: sin sesión válida también responde 204 y limpia la cookie.
+#[utoipa::path(post, path = "/api/v1/auth/logout", tag = "auth",
+    responses((status = 204, description = "Sesión cerrada")))]
+pub async fn logout(
+    State(state): State<AppState>,
+    jar: CookieJar,
+) -> AppResult<(StatusCode, CookieJar)> {
+    if let Some(token) = jar.get(SESSION_COOKIE).map(|c| c.value().to_string()) {
+        let mut conn = state.db.acquire().await?;
+        session::revoke_by_token(&mut conn, &token).await?;
+    }
+    Ok((StatusCode::NO_CONTENT, jar.remove(session::removal_cookie(SESSION_COOKIE))))
+}
+
+#[utoipa::path(get, path = "/api/v1/auth/me", tag = "auth",
+    responses(
+        (status = 200, body = MeResponse),
+        (status = 401, body = crate::error::ErrorBody)
+    ))]
+pub async fn me(State(state): State<AppState>, auth: AuthSession) -> AppResult<Json<MeResponse>> {
+    let tenant_id = auth.tenant.map(|(id, _)| id);
+    Ok(Json(service::me(&state.db, auth.user_id, tenant_id).await?))
+}
+
+#[utoipa::path(post, path = "/api/v1/auth/password/forgot", tag = "auth",
+    request_body = ForgotPasswordRequest,
+    responses((status = 202, body = MessageResponse), (status = 429, body = crate::error::ErrorBody)))]
+pub async fn forgot_password(
+    State(state): State<AppState>,
+    ValidatedJson(req): ValidatedJson<ForgotPasswordRequest>,
+) -> AppResult<(StatusCode, Json<MessageResponse>)> {
+    service::forgot_password(&state.db, &state.mailer, &state.config.app_public_url, req).await?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(MessageResponse {
+            message:
+                "Si el email está registrado, recibirás un enlace para restablecer la contraseña"
+                    .into(),
+        }),
+    ))
+}
+
+#[utoipa::path(post, path = "/api/v1/auth/password/reset", tag = "auth",
+    request_body = ResetPasswordRequest,
+    responses(
+        (status = 204, description = "Contraseña cambiada; todas las sesiones se cierran"),
+        (status = 400, description = "Enlace inválido o caducado", body = crate::error::ErrorBody),
+        (status = 422, body = crate::error::ErrorBody)
+    ))]
+pub async fn reset_password(
+    State(state): State<AppState>,
+    ValidatedJson(req): ValidatedJson<ResetPasswordRequest>,
+) -> AppResult<StatusCode> {
+    service::reset_password(&state.db, req).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Pone la cookie de sesión y devuelve el perfil para que el frontend no
+/// necesite otra petición a `/me`.
+async fn start_session(
+    state: &AppState,
+    jar: CookieJar,
+    new: service::NewSession,
+) -> AppResult<(CookieJar, MeResponse)> {
+    let me = service::me(&state.db, new.user_id, new.tenant_id).await?;
+    let jar = jar.add(session::session_cookie(new.token, state.config.cookie_secure));
+    Ok((jar, me))
+}

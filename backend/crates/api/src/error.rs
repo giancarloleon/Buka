@@ -12,7 +12,7 @@
 
 use axum::{
     Json,
-    http::StatusCode,
+    http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use serde::Serialize;
@@ -22,14 +22,22 @@ use utoipa::ToSchema;
 pub enum AppError {
     #[error("solicitud inválida: {0}")]
     BadRequest(String),
-    #[error("no autenticado")]
+    #[error("Debes iniciar sesión")]
     Unauthorized,
-    #[error("sin permisos")]
+    #[error("Email o contraseña incorrectos")]
+    InvalidCredentials,
+    #[error("No tienes permisos para esta acción")]
     Forbidden,
+    #[error("Token CSRF ausente o inválido")]
+    CsrfInvalid,
+    #[error("Demasiadas solicitudes; inténtalo en {retry_after_secs} s")]
+    TooManyRequests { retry_after_secs: u64 },
     #[error("recurso no encontrado")]
     NotFound,
-    #[error("conflicto: {0}")]
-    Conflict(String),
+    /// Conflicto con el estado actual (p. ej. email ya registrado). `field`
+    /// permite al frontend señalar el input afectado.
+    #[error("{message}")]
+    Conflict { message: String, field: Option<&'static str> },
     #[error("error de validación")]
     Validation(Vec<FieldError>),
     #[error("servicio no disponible")]
@@ -67,9 +75,12 @@ impl AppError {
         match self {
             Self::BadRequest(_) => (StatusCode::BAD_REQUEST, "bad_request"),
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
+            Self::InvalidCredentials => (StatusCode::UNAUTHORIZED, "invalid_credentials"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
+            Self::CsrfInvalid => (StatusCode::FORBIDDEN, "csrf_invalid"),
+            Self::TooManyRequests { .. } => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests"),
             Self::NotFound => (StatusCode::NOT_FOUND, "not_found"),
-            Self::Conflict(_) => (StatusCode::CONFLICT, "conflict"),
+            Self::Conflict { .. } => (StatusCode::CONFLICT, "conflict"),
             Self::Validation(_) => (StatusCode::UNPROCESSABLE_ENTITY, "validation_error"),
             Self::ServiceUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "service_unavailable"),
             Self::Database(sqlx::Error::RowNotFound) => (StatusCode::NOT_FOUND, "not_found"),
@@ -83,9 +94,18 @@ impl AppError {
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, code) = self.status_and_code();
+        let retry_after = match &self {
+            Self::TooManyRequests { retry_after_secs } => Some(*retry_after_secs),
+            _ => None,
+        };
 
         let (message, fields) = match self {
-            Self::BadRequest(m) | Self::Conflict(m) => (m, None),
+            Self::BadRequest(m) => (m, None),
+            Self::Conflict { message, field } => {
+                let fields =
+                    field.map(|f| vec![FieldError { field: f.into(), message: message.clone() }]);
+                (message, fields)
+            }
             Self::Validation(fields) => ("Los datos enviados no son válidos".into(), Some(fields)),
             Self::Database(sqlx::Error::RowNotFound) => ("Recurso no encontrado".into(), None),
             Self::Database(ref e) => {
@@ -99,8 +119,38 @@ impl IntoResponse for AppError {
             other => (other.to_string(), None),
         };
 
-        (status, Json(ErrorBody { error: ErrorDetail { code, message, fields } })).into_response()
+        let mut response =
+            (status, Json(ErrorBody { error: ErrorDetail { code, message, fields } }))
+                .into_response();
+        if let Some(secs) = retry_after {
+            response.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from(secs));
+        }
+        response
     }
+}
+
+/// Convierte los errores de `validator` en la lista de campos de la respuesta.
+impl From<validator::ValidationErrors> for AppError {
+    fn from(errors: validator::ValidationErrors) -> Self {
+        let mut fields: Vec<FieldError> = errors
+            .field_errors()
+            .into_iter()
+            .flat_map(|(field, errs)| {
+                errs.iter().map(move |e| FieldError {
+                    field: field.to_string(),
+                    message: e.message.as_deref().unwrap_or("Valor no válido").to_string(),
+                })
+            })
+            .collect();
+        // Orden estable para respuestas deterministas.
+        fields.sort_by(|a, b| a.field.cmp(&b.field));
+        Self::Validation(fields)
+    }
+}
+
+/// `true` si el error es una violación de la restricción UNIQUE indicada.
+pub fn is_unique_violation(err: &sqlx::Error, constraint: &str) -> bool {
+    matches!(err, sqlx::Error::Database(db) if db.is_unique_violation() && db.constraint() == Some(constraint))
 }
 
 pub type AppResult<T> = Result<T, AppError>;
@@ -137,6 +187,21 @@ mod tests {
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(body["error"]["code"], "internal_error");
         assert!(!body.to_string().contains("hunter2"));
+    }
+
+    #[tokio::test]
+    async fn too_many_requests_sets_retry_after() {
+        let res = AppError::TooManyRequests { retry_after_secs: 7 }.into_response();
+        assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(res.headers()[header::RETRY_AFTER], "7");
+    }
+
+    #[tokio::test]
+    async fn conflict_points_to_field() {
+        let err = AppError::Conflict { message: "ya existe".into(), field: Some("email") };
+        let (status, body) = body_json(err).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["error"]["fields"][0]["field"], "email");
     }
 
     #[tokio::test]

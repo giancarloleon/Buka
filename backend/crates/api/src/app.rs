@@ -6,6 +6,7 @@
 use axum::{
     Json, Router,
     http::{HeaderName, HeaderValue, Method, StatusCode, header},
+    middleware,
     routing::get,
 };
 use tower_http::{
@@ -16,14 +17,30 @@ use tower_http::{
 };
 use utoipa::OpenApi;
 
-use crate::{error::AppError, modules, state::AppState};
+use crate::{
+    error::AppError,
+    modules::{self, auth},
+    state::AppState,
+};
 
 const REQUEST_ID_HEADER: HeaderName = HeaderName::from_static("x-request-id");
 
 #[derive(OpenApi)]
 #[openapi(
     info(title = "ReservaPro API", version = "0.1.0"),
-    paths(modules::health::live, modules::health::ready),
+    paths(
+        modules::health::live,
+        modules::health::ready,
+        auth::handlers::csrf,
+        auth::handlers::register,
+        auth::handlers::login,
+        auth::handlers::logout,
+        auth::handlers::me,
+        auth::handlers::forgot_password,
+        auth::handlers::reset_password,
+        modules::tenants::handlers::get_current,
+        modules::tenants::handlers::update_current,
+    ),
     components(schemas(
         modules::health::HealthResponse,
         crate::error::ErrorBody,
@@ -37,7 +54,14 @@ pub fn build(state: AppState) -> Router {
     let cors = cors_layer(&state.config.cors_allowed_origins);
     let timeout = state.config.request_timeout;
 
+    // API de negocio versionada. Toda mutación exige el token CSRF.
+    let api_v1 = Router::new()
+        .merge(auth::router(state.config.trust_proxy_headers))
+        .merge(modules::tenants::router())
+        .layer(middleware::from_fn(auth::csrf::require_csrf));
+
     Router::new()
+        .nest("/api/v1", api_v1)
         .nest("/health", modules::health::router())
         .route("/api/openapi.json", get(|| async { Json(ApiDoc::openapi()) }))
         .fallback(|| async { AppError::NotFound })
