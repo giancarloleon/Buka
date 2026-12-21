@@ -107,7 +107,14 @@ test/         setup y utilidades de Vitest (mockApi, renderApp)
 - **Formularios:** React Hook Form + Zod. Los errores por campo del backend se trasladan al input afectado
   (`applyServerErrors`).
 - **UI:** shadcn/ui (Radix) sobre los tokens de `index.css`; los componentes usan colores semánticos
-  (`primary`, `muted`, `destructive`…), nunca colores sueltos.
+  (`primary`, `muted`, `destructive`…), nunca colores sueltos. Todos los textos cumplen contraste AA
+  (≥ 4,5:1) en claro y oscuro.
+- **Tema:** claro, oscuro o el del sistema (`shared/theme`). La preferencia se guarda en `localStorage`
+  (no es un dato sensible) y `public/theme-init.js` la aplica antes de cargar React para evitar el destello
+  blanco; es un archivo aparte (no un script inline) para permitir una CSP estricta.
+- **Accesibilidad:** enlace "Saltar al contenido", títulos de pestaña por página (`usePageTitle`),
+  navegación móvil en un panel lateral accesible (Radix), estados de carga con esqueletos y respeto a
+  "reducir movimiento". Los errores inesperados de ruta muestran una página amable (`RouteError`).
 - **Contrato con la API:** cada respuesta se valida con Zod en `apiRequest`. Los tipos se generarán desde
   `/api/openapi.json` cuando haya endpoints de negocio.
 - **Code splitting:** cada pantalla se carga al visitarla (`lazy` en `app/router.tsx`).

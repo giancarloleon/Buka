@@ -4,6 +4,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F3.7 Cara pública y acabado
+- Landing de ReservaPro con funciones reales del producto, pasos y llamada a la acción.
+- Modo oscuro (claro, oscuro o el del sistema) en panel, acceso y página pública, sin destello al cargar.
+- Panel adaptado al móvil: navegación en un panel lateral.
+- Accesibilidad: "Saltar al contenido", títulos por página, esqueletos de carga, "reducir movimiento",
+  contraste AA verificado en ambos temas; página de error amable para fallos al cargar una ruta.
+- 145 tests de backend y 105 de frontend.
+
 ### Added — Cuentas de equipo
 - Invitaciones por email (propietario: admins y empleados; admin: empleados), con enlace de un solo uso
   válido 7 días, vínculo opcional a una ficha de empleado y anulación.

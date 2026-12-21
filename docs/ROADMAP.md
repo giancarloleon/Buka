@@ -14,6 +14,7 @@
   calendario semanal por empleado.
 - [x] **Cuentas de equipo:** invitaciones por email, empleados vinculados a su ficha que gestionan solo su
   agenda, retirar miembros y cambiar de empresa activa.
-- [ ] **F3.7** Landing, sistema de diseño completo y accesibilidad.
+- [x] **F3.7** Landing, modo oscuro, panel adaptado al móvil y repaso de accesibilidad.
+  Pendiente: revisión con lector de pantalla real y en navegadores reales (se hará con las pruebas E2E de la F4).
 - [ ] **Fase 4 — Revisión:** tests, lint, auditorías y revisión de seguridad.
 - [ ] **Post-MVP:** notificaciones, suscripciones y pagos, analítica, verticales (canchas, restaurantes).

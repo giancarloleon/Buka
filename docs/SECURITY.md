@@ -100,7 +100,8 @@ Test: `summary_permissions_validation_and_isolation`.
 - Auditoría de dependencias en CI (`cargo audit`, `pnpm audit`).
 
 ## Planificado
-- Content-Security-Policy y cabeceras de seguridad en el reverse proxy.
+- Content-Security-Policy y cabeceras de seguridad en el reverse proxy. El frontend ya está preparado para
+  `script-src 'self'`: no hay scripts inline (el del tema es `public/theme-init.js`).
 - Verificación de email en el registro.
 - Gestión de sesiones activas (ver y cerrar sesiones abiertas).
 
