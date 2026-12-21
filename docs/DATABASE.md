@@ -11,11 +11,68 @@ y en cada test (`#[sqlx::test]` crea una base de datos temporal por test).
   `(tenant_id, id)` para que una fila no pueda referenciar otra de un tenant distinto.
 - `created_at` / `updated_at` con el trigger `set_updated_at()`.
 
-## Estado actual (Fase 2)
+## Migraciones aplicadas
 
-Migración `20261220000001_foundation.sql`: extensiones `citext` y `btree_gist`, y función `set_updated_at()`.
+| Migración | Contenido |
+|---|---|
+| `20261220000001_foundation` | Extensiones `citext` y `btree_gist`; función `set_updated_at()` |
+| `20261221000001_auth_tenants` | `users`, `tenants`, `memberships`, `sessions`, `password_reset_tokens`; rol `reservapro_tenant` y RLS |
 
-## Modelo previsto (Fase 3)
+### Identidad y empresas (F3.1)
+
+```mermaid
+erDiagram
+  users ||--o{ memberships : "pertenece a"
+  tenants ||--o{ memberships : "tiene"
+  users ||--o{ sessions : "inicia"
+  tenants |o--o{ sessions : "empresa activa"
+  users ||--o{ password_reset_tokens : "solicita"
+  users {
+    uuid id PK
+    citext email UK
+    text password_hash
+    bool is_superadmin
+  }
+  tenants {
+    uuid id PK
+    text slug UK
+    text business_type
+    text timezone
+    text currency
+  }
+  memberships {
+    uuid tenant_id PK
+    uuid user_id PK
+    text role
+  }
+  sessions {
+    uuid id PK
+    bytea token_hash UK
+    timestamptz idle_expires_at
+    timestamptz absolute_expires_at
+    timestamptz revoked_at
+  }
+```
+
+- `tenants.slug` forma la URL pública `/b/<slug>`; su CHECK replica la validación de la API.
+- `sessions.token_hash` y `password_reset_tokens.token_hash` son SHA-256: los tokens en claro nunca se guardan.
+- Roles con CHECK de texto (`owner|admin|employee`), mapeados a `enum Role` en Rust.
+
+### Row Level Security
+
+Las tablas `tenants` y `memberships` tienen RLS activado con la política `tenant_isolation` para el rol
+`reservapro_tenant`. `db::begin_tenant_tx` abre una transacción con:
+
+```sql
+SELECT set_config('app.tenant_id', '<uuid>', true);  -- local a la transacción
+SET LOCAL ROLE reservapro_tenant;                     -- no es dueño de las tablas: le aplican las políticas
+```
+
+Los flujos sin empresa activa (registro, login, sesiones) usan el rol de conexión, dueño de las tablas.
+**En producción**, el usuario de conexión debe ser miembro de `reservapro_tenant` (la migración hace
+`GRANT reservapro_tenant TO current_user`) y no debe ser superusuario.
+
+## Modelo previsto (resto de la Fase 3)
 
 ```mermaid
 erDiagram
@@ -34,7 +91,6 @@ erDiagram
 ```
 
 Puntos clave:
-- `users` es la identidad global; el rol por empresa vive en `memberships (user_id, tenant_id, role)`.
 - `customers` pertenece al tenant; `user_id` es opcional, para reservar sin cuenta.
 - **Anti-solapamiento de reservas**, garantizado por la base de datos incluso con peticiones concurrentes:
 
@@ -46,5 +102,4 @@ ALTER TABLE bookings ADD CONSTRAINT bookings_no_overlap
 
   `during` es un `tstzrange` que incluye la duración del servicio y el tiempo de limpieza. Si se viola
   (SQLSTATE `23P01`), la API responde `409 Conflict`.
-- **RLS** ([ADR 0003](adr/0003-aislamiento-multitenant.md)): políticas `tenant_id = current_setting('app.tenant_id')::uuid`,
-  con `SET LOCAL` en cada transacción y un rol de aplicación sin `BYPASSRLS`.
+- Cada tabla de negocio nueva se añade a RLS con la misma política y los `GRANT` al rol `reservapro_tenant`.

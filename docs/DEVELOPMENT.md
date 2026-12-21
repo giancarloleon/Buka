@@ -29,6 +29,16 @@ pnpm dev                      # http://localhost:5173 (proxy de /api y /health a
 
 API en contenedor (opcional): `docker compose --profile app up -d --build`.
 
+Correo en local: los emails (p. ej. recuperación de contraseña) llegan a Mailpit, http://localhost:8025.
+
+Probar la API a mano con curl (a través del proxy de Vite, como el navegador):
+```bash
+T=$(curl -s -c jar -b jar localhost:5173/api/v1/auth/csrf | jq -r .csrf_token)
+curl -s -c jar -b jar -H "X-CSRF-Token: $T" -H 'Content-Type: application/json' \
+  -d '{"email":"ana@example.com","password":"una-clave-segura"}' localhost:5173/api/v1/auth/login
+curl -s -b jar localhost:5173/api/v1/auth/me
+```
+
 ## Tests y calidad
 
 | Qué | Comando |
@@ -40,6 +50,9 @@ API en contenedor (opcional): `docker compose --profile app up -d --build`.
 | Lint / tipos / build frontend | `pnpm lint` · `pnpm typecheck` · `pnpm build` |
 
 El usuario de Postgres del Compose puede crear bases de datos, algo que necesita `#[sqlx::test]`.
+Los tests de integración usan `tests/common/mod.rs`: `TestApp` (app completa con mailer en memoria) y `Client`
+(guarda cookies y envía el token CSRF como un navegador). En el frontend, `src/test/utils.tsx` ofrece
+`mockApi` y `renderApp` para probar pantallas completas con rutas reales.
 
 ## Migraciones
 ```bash

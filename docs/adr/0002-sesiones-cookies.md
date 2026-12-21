@@ -1,6 +1,6 @@
 # ADR 0002 — Sesiones con cookies httpOnly
 
-- Estado: aceptado (2026-12-20); se implementa en la Fase 3.1.
+- Estado: **reemplazado** por el [ADR 0004](0004-sesiones-opacas.md) (2026-12-21).
 
 ## Contexto
 La SPA necesita autenticación. Guardar tokens en `localStorage` los expone a cualquier XSS.

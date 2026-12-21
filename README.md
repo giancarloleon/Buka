@@ -4,12 +4,13 @@ Plataforma SaaS multiempresa para gestionar reservas y operaciones comerciales.
 Primer mercado: barberías y peluquerías. La arquitectura admite añadir canchas
 deportivas, restaurantes y otros negocios basados en citas.
 
-> Estado: **Fase 2 — Fundación**. Todavía no hay funcionalidades de negocio; ver [ROADMAP](docs/ROADMAP.md).
+> Estado: **F3.1 completada** — registro de negocios, login, sesiones seguras, roles y configuración del
+> negocio. Próximo: servicios, empleados y horarios. Ver [ROADMAP](docs/ROADMAP.md).
 
 ## Stack
 
 - **Backend:** Rust · Axum · Tokio · SQLx · PostgreSQL 18 · tracing · utoipa (OpenAPI)
-- **Frontend:** React 19 · TypeScript estricto · Vite · Tailwind CSS v4 · React Router · TanStack Query · React Hook Form · Zod
+- **Frontend:** React 19 · TypeScript estricto · Vite · Tailwind CSS v4 · shadcn/ui (Radix) · React Router · TanStack Query · React Hook Form · Zod
 - **Infra:** Docker Compose · GitHub Actions
 
 ## Inicio rápido
@@ -21,6 +22,7 @@ cp .env.example .env
 docker compose up -d                 # PostgreSQL + Mailpit
 cd backend && cargo run              # API en http://127.0.0.1:8080 (aplica migraciones)
 cd frontend && pnpm install && pnpm dev   # SPA en http://localhost:5173
+# Correos de desarrollo (recuperación de contraseña): http://localhost:8025
 ```
 
 Guía completa en [DEVELOPMENT.md](docs/DEVELOPMENT.md).

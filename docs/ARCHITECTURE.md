@@ -11,7 +11,7 @@ flowchart LR
   B[SPA React] -->|"/api (mismo origen, cookies httpOnly)"| RP[Reverse proxy / CDN]
   P["Página pública /b/:slug"] --> RP
   RP --> A[Axum API]
-  A --> L["Capas: request-id → trace → CORS → timeout → auth → TenantCtx"]
+  A --> L["Capas: request-id → trace → CORS → timeout → CSRF → rate limit (auth) → sesión → TenantCtx"]
   L --> M[Módulos de dominio]
   M --> PG[(PostgreSQL + RLS)]
   M -. futuro .-> R[(Redis)]
@@ -26,12 +26,17 @@ src/
   app.rs         Router + capas transversales + documento OpenAPI
   config.rs      variables de entorno validadas (Debug redacta secretos)
   error.rs       AppError → respuesta JSON uniforme
-  db.rs          pool PostgreSQL y migraciones embebidas
-  state.rs       AppState compartido (pool + config)
+  authz.rs       Role, Permission (matriz) y extractor TenantCtx
+  extract.rs     ValidatedJson<T>: JSON + validator con errores uniformes
+  validation.rs  validadores compartidos (email, nombres)
+  mail.rs        envío de correo (SMTP / memoria para tests)
+  db.rs          pool, migraciones embebidas y begin_tenant_tx (RLS)
+  state.rs       AppState compartido (pool + config + mailer)
   telemetry.rs   tracing (pretty en local, JSON en producción)
   modules/
     health.rs    liveness y readiness
-    <dominio>/   handlers · dto · domain · service · repo   (Fase 3)
+    auth/        handlers · dto · service · repo · session · password · csrf · rate_limit
+    tenants/     handlers · dto · domain · repo
 ```
 
 Flujo de una petición de negocio (a partir de la Fase 3):
@@ -44,7 +49,7 @@ sequenceDiagram
   participant R as Repo
   participant DB as PostgreSQL
   C->>H: HTTP + cookie de sesión
-  H->>H: extractor Auth → TenantCtx (tenant_id del token, rol)
+  H->>H: extractor AuthSession (hash de la cookie → sesión + membresía) → TenantCtx
   H->>H: valida DTO y comprueba el permiso
   H->>S: caso de uso (TenantCtx, datos validados)
   S->>R: operaciones dentro de una transacción
@@ -55,27 +60,58 @@ sequenceDiagram
 Responsabilidades por capa:
 - **Handler:** HTTP ⇄ dominio (extractores, DTO, códigos de estado). Sin lógica de negocio.
 - **Service:** reglas de negocio y orquestación de transacciones.
-- **Repo:** SQL. Recibe siempre el `TenantCtx` o el `tenant_id` derivado de él.
+- **Repo:** SQL. Recibe siempre el `tenant_id` derivado de `TenantCtx` y una conexión de `TenantCtx::begin`
+  (transacción con RLS).
 - **Domain:** tipos y reglas puras, testeables sin base de datos (p. ej. el cálculo de disponibilidad).
 
 ## Frontend (`frontend/src`)
 
 ```
-app/        providers (QueryClient), router
-features/   una carpeta por funcionalidad: api.ts (queries/mutations), componentes, esquemas Zod
-pages/      composición de features por ruta
-shared/     api/client.ts, UI base, utilidades
-test/       setup de Vitest
+app/          providers (QueryClient) y tabla de rutas
+features/     una carpeta por funcionalidad:
+  auth/         api.ts (hooks de TanStack Query), schemas.ts (Zod), components/, pages/
+  tenant/       configuración del negocio
+  dashboard/    layout del panel e inicio
+pages/        páginas que no pertenecen a una feature (inicio, 404)
+components/   ui/ (shadcn/ui, generado) y componentes compartidos (FormField, NativeSelect…)
+shared/       api/client.ts (HTTP + CSRF), forms/ (errores del servidor → formulario), lib/
+test/         setup y utilidades de Vitest (mockApi, renderApp)
 ```
 
-- **Estado remoto:** TanStack Query; no se duplica en estado global.
+- **Estado remoto:** TanStack Query; no se duplica en estado global. La sesión es la query `['auth','me']`
+  (`null` = sin sesión); login, registro y logout limpian la caché entera.
+- **Rutas protegidas:** `RequireAuth` / `GuestOnly` son UX; la seguridad la impone el backend en cada petición.
+- **Formularios:** React Hook Form + Zod. Los errores por campo del backend se trasladan al input afectado
+  (`applyServerErrors`).
+- **UI:** shadcn/ui (Radix) sobre los tokens de `index.css`; los componentes usan colores semánticos
+  (`primary`, `muted`, `destructive`…), nunca colores sueltos.
 - **Contrato con la API:** cada respuesta se valida con Zod en `apiRequest`. Los tipos se generarán desde
   `/api/openapi.json` cuando haya endpoints de negocio.
 - **Mismo origen:** en desarrollo, Vite hace de proxy de `/api` y `/health`; en producción, un reverse proxy sirve
-  la SPA y la API bajo el mismo dominio. Así las cookies `SameSite=Lax` funcionan sin CORS ([ADR 0002](adr/0002-sesiones-cookies.md)).
+  la SPA y la API bajo el mismo dominio. Así las cookies `SameSite=Lax` funcionan sin CORS ([ADR 0004](adr/0004-sesiones-opacas.md)).
 
 ## Extensibilidad por vertical
 
 El núcleo modela "recursos reservables" (hoy, empleados). Cada tenant tiene un `business_type`. Los
 verticales nuevos (canchas, mesas) añaden módulos y tipos de recurso sin bifurcar el motor de
 disponibilidad ni el de reservas.
+
+## Flujo de autenticación
+
+```mermaid
+sequenceDiagram
+  participant B as Navegador (SPA)
+  participant A as API
+  participant DB as PostgreSQL
+  B->>A: GET /api/v1/auth/csrf
+  A-->>B: { csrf_token } + Set-Cookie rp_csrf
+  B->>A: POST /auth/login (X-CSRF-Token)
+  A->>A: CSRF ok · rate limit ok · Argon2 verify
+  A->>DB: INSERT sessions (sha256(token))
+  A-->>B: Set-Cookie rp_session (HttpOnly) + { user, tenant }
+  B->>A: PATCH /api/v1/tenant (cookie + X-CSRF-Token)
+  A->>DB: sesión válida + membresía (JOIN) → TenantCtx{tenant, rol}
+  A->>A: require(TenantUpdate)
+  A->>DB: BEGIN; set_config(app.tenant_id); SET LOCAL ROLE reservapro_tenant; UPDATE …
+  A-->>B: 200 { tenant }
+```
