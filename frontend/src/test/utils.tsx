@@ -13,13 +13,25 @@ type Handler = Reply | ((body: unknown) => Reply)
  */
 export function mockApi(handlers: Record<string, Handler>) {
   resetCsrfTokenForTests()
-  const calls: { method: string; path: string; body: unknown; headers: Record<string, string> }[] = []
+  const calls: {
+    method: string
+    path: string
+    query: string
+    body: unknown
+    headers: Record<string, string>
+  }[] = []
 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = new URL(String(input), 'http://localhost')
     const method = (init?.method ?? 'GET').toUpperCase()
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
-    calls.push({ method, path: url.pathname, body, headers: (init?.headers ?? {}) as Record<string, string> })
+    calls.push({
+      method,
+      path: url.pathname,
+      query: url.search.slice(1),
+      body,
+      headers: (init?.headers ?? {}) as Record<string, string>,
+    })
 
     if (url.pathname === '/api/v1/auth/csrf') {
       return Response.json({ csrf_token: 'test-csrf' })

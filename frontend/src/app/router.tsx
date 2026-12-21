@@ -49,6 +49,22 @@ export const routes: RouteObject[] = [
             }),
           },
           {
+            path: 'agenda',
+            lazy: async () => ({ Component: (await import('@/features/bookings/AgendaPage')).AgendaPage }),
+          },
+          {
+            path: 'customers',
+            lazy: async () => ({
+              Component: (await import('@/features/customers/CustomersPage')).CustomersPage,
+            }),
+          },
+          {
+            path: 'customers/:id',
+            lazy: async () => ({
+              Component: (await import('@/features/customers/CustomerDetailPage')).CustomerDetailPage,
+            }),
+          },
+          {
             path: 'services',
             lazy: async () => ({
               Component: (await import('@/features/services/ServicesPage')).ServicesPage,

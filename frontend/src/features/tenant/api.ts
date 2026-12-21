@@ -13,6 +13,7 @@ export const tenantSchema = z.object({
   slot_interval_minutes: z.number().int(),
   min_advance_minutes: z.number().int(),
   max_advance_days: z.number().int(),
+  require_booking_approval: z.boolean(),
   created_at: z.string(),
   updated_at: z.string(),
 })
@@ -30,7 +31,13 @@ export function useTenant() {
 export type TenantUpdate = Partial<
   Pick<
     Tenant,
-    'name' | 'timezone' | 'currency' | 'slot_interval_minutes' | 'min_advance_minutes' | 'max_advance_days'
+    | 'name'
+    | 'timezone'
+    | 'currency'
+    | 'slot_interval_minutes'
+    | 'min_advance_minutes'
+    | 'max_advance_days'
+    | 'require_booking_approval'
   >
 >
 

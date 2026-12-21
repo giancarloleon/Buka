@@ -13,6 +13,7 @@ const tenant = {
   slot_interval_minutes: 15,
   min_advance_minutes: 60,
   max_advance_days: 60,
+  require_booking_approval: false,
   created_at: '2026-12-21T00:00:00Z',
   updated_at: '2026-12-21T00:00:00Z',
 }
@@ -171,6 +172,7 @@ describe('configuración de reservas', () => {
       slot_interval_minutes: 30,
       min_advance_minutes: 120,
       max_advance_days: 60,
+      require_booking_approval: false,
     })
   })
 })

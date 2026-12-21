@@ -14,14 +14,15 @@ import { useEmployee, useEmployeeSchedule, useSaveEmployeeSchedule } from './api
 export function EmployeeSchedulePage() {
   const { id = '' } = useParams()
   const { data: employee, isPending, isError } = useEmployee(id)
-  const { data: branch } = useMainBranch()
+  const { data: branch, isPending: branchPending } = useMainBranch()
   const { data: services = [] } = useServices()
   const canEdit = useCanManage()
 
-  if (isPending) return <p className="text-sm text-muted-foreground">Cargando…</p>
-  if (isError || !employee) return <FormAlert message="No se encontró el empleado." />
+  // Las fechas por defecto ("hoy") dependen de la zona de la sucursal: se espera a conocerla.
+  if (isPending || branchPending) return <p className="text-sm text-muted-foreground">Cargando…</p>
+  if (isError || !employee || !branch) return <FormAlert message="No se encontró el empleado." />
 
-  const timezone = branch?.timezone ?? 'UTC'
+  const timezone = branch.timezone
   const employeeServices = services.filter((s) => employee.service_ids.includes(s.id))
 
   return (
