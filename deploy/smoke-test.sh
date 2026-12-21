@@ -13,9 +13,9 @@ ok() { echo "ok: $*"; }
 
 printf 'esperando a %s' "$base"
 i=0
-until fetch -o /dev/null -f "$base/health/live" 2>/dev/null; do
+until curl -sS $insecure --max-time 3 -o /dev/null -f "$base/health/live" 2>/dev/null; do
 	i=$((i + 1))
-	[ "$i" -lt 90 ] || { echo; fail "no responde tras 3 minutos"; }
+	[ "$i" -lt 60 ] || { echo; fail "no responde tras unos minutos"; }
 	printf '.'
 	sleep 2
 done

@@ -87,7 +87,7 @@ services:
     environment:
       DOMAIN: ${DOMAIN:-localhost}
       API_DOMAIN: ${API_DOMAIN:-}
-      ACME_EMAIL: ${ACME_EMAIL:-}
+      ACME_EMAIL: ${ACME_EMAIL:?falta ACME_EMAIL}
     ports:
       - "80:80"
       - "443:443"
@@ -98,6 +98,13 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     tmpfs: [/tmp]
+    # La API de administración de Caddy (solo dentro del contenedor) responde si la configuración cargó.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
     depends_on:
       api: { condition: service_healthy }
     networks: [edge]
@@ -119,8 +126,9 @@ services:
       - ./backup/backup.sh:/backup.sh:ro
       - ${BACKUP_DIR:-./backups}:/backups
     tmpfs: [/tmp]
+    # La API aplica las migraciones al arrancar: la primera copia se hace después.
     depends_on:
-      db: { condition: service_healthy }
+      api: { condition: service_healthy }
     networks: [internal]
 
 networks:
