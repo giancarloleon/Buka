@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["crates/api"]
+
+[workspace.package]
+edition = "2024"
+license = "UNLICENSED"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+dbg_macro = "warn"
+
+[profile.dev.package.sqlx-macros]
+opt-level = 3

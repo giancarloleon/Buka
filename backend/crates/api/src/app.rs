@@ -1,0 +1,87 @@
+//! Construcción del `Router` de Axum con todas las capas transversales.
+//!
+//! Se separa de `main.rs` para que los tests de integración puedan levantar
+//! la aplicación completa sin abrir un puerto TCP.
+
+use axum::{
+    Json, Router,
+    http::{HeaderName, HeaderValue, Method, StatusCode, header},
+    routing::get,
+};
+use tower_http::{
+    cors::{AllowOrigin, CorsLayer},
+    request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer},
+    timeout::TimeoutLayer,
+    trace::TraceLayer,
+};
+use utoipa::OpenApi;
+
+use crate::{error::AppError, modules, state::AppState};
+
+const REQUEST_ID_HEADER: HeaderName = HeaderName::from_static("x-request-id");
+
+#[derive(OpenApi)]
+#[openapi(
+    info(title = "ReservaPro API", version = "0.1.0"),
+    paths(modules::health::live, modules::health::ready),
+    components(schemas(
+        modules::health::HealthResponse,
+        crate::error::ErrorBody,
+        crate::error::ErrorDetail,
+        crate::error::FieldError
+    ))
+)]
+pub struct ApiDoc;
+
+pub fn build(state: AppState) -> Router {
+    let cors = cors_layer(&state.config.cors_allowed_origins);
+    let timeout = state.config.request_timeout;
+
+    Router::new()
+        .nest("/health", modules::health::router())
+        .route("/api/openapi.json", get(|| async { Json(ApiDoc::openapi()) }))
+        .fallback(|| async { AppError::NotFound })
+        .with_state(state)
+        // Las capas se aplican de abajo hacia arriba: la última añadida es la
+        // primera en ver la petición.
+        .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, timeout))
+        .layer(cors)
+        .layer(PropagateRequestIdLayer::new(REQUEST_ID_HEADER))
+        .layer(TraceLayer::new_for_http().make_span_with(|req: &axum::http::Request<_>| {
+            let request_id =
+                req.headers().get(REQUEST_ID_HEADER).and_then(|v| v.to_str().ok()).unwrap_or("-");
+            // Solo método, ruta e id: nunca cabeceras (cookies, Authorization).
+            tracing::info_span!(
+                "http",
+                method = %req.method(),
+                path = %req.uri().path(),
+                request_id = %request_id,
+            )
+        }))
+        .layer(SetRequestIdLayer::new(REQUEST_ID_HEADER, MakeRequestUuid))
+}
+
+/// CORS con credenciales (cookies) exige una lista explícita de orígenes.
+/// Sin orígenes configurados, no se permite ningún origen cruzado.
+fn cors_layer(origins: &[String]) -> CorsLayer {
+    let origins: Vec<HeaderValue> = origins
+        .iter()
+        .filter_map(|o| match HeaderValue::from_str(o) {
+            Ok(v) => Some(v),
+            Err(_) => {
+                tracing::warn!(origin = %o, "origen CORS inválido ignorado");
+                None
+            }
+        })
+        .collect();
+
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::list(origins))
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::PATCH, Method::DELETE])
+        .allow_headers([
+            header::CONTENT_TYPE,
+            header::ACCEPT,
+            HeaderName::from_static("x-csrf-token"),
+        ])
+        .allow_credentials(true)
+}
