@@ -17,6 +17,7 @@ y en cada test (`#[sqlx::test]` crea una base de datos temporal por test).
 |---|---|
 | `20261220000001_foundation` | Extensiones `citext` y `btree_gist`; función `set_updated_at()` |
 | `20261221000001_auth_tenants` | `users`, `tenants`, `memberships`, `sessions`, `password_reset_tokens`; rol `reservapro_tenant` y RLS |
+| `20261222000001_catalog` | `branches`, `business_hours` (tipo `timerange`), `services`, `employees`, `employee_services`; RLS |
 
 ### Identidad y empresas (F3.1)
 
@@ -58,9 +59,32 @@ erDiagram
 - `sessions.token_hash` y `password_reset_tokens.token_hash` son SHA-256: los tokens en claro nunca se guardan.
 - Roles con CHECK de texto (`owner|admin|employee`), mapeados a `enum Role` en Rust.
 
+### Catálogo (F3.2)
+
+```mermaid
+erDiagram
+  tenants ||--o{ branches : tiene
+  branches ||--o{ business_hours : abre
+  branches ||--o{ employees : emplea
+  tenants ||--o{ services : ofrece
+  employees ||--o{ employee_services : realiza
+  services ||--o{ employee_services : "realizado por"
+```
+
+- **FKs compuestas** `(tenant_id, id)`: `business_hours`, `employees` y `employee_services` referencian a su
+  padre por `(tenant_id, …)`. Un empleado de la empresa A no puede apuntar a una sucursal o un servicio de B
+  aunque el código lo intentara (test `database_layers_block_cross_tenant_rows`).
+- **Horario sin solapes**: `EXCLUDE USING gist (branch_id WITH =, weekday WITH =, timerange(opens_at, closes_at) WITH &&)`.
+  `timerange` es un tipo de rango propio sobre `time`. La API valida antes (`branches/domain.rs`); la
+  restricción es la red de seguridad.
+- `services`: nombre único por empresa sin distinguir mayúsculas (`UNIQUE (tenant_id, lower(name))`).
+  `price_cents bigint` en la unidad mínima; `buffer_minutes` = limpieza o preparación tras el servicio.
+- `employees.branch_id … ON DELETE RESTRICT`: no se borra una sucursal con empleados (la API responde 409).
+- `employees.user_id` (opcional) enlazará con una cuenta cuando existan las invitaciones.
+
 ### Row Level Security
 
-Las tablas `tenants` y `memberships` tienen RLS activado con la política `tenant_isolation` para el rol
+Todas las tablas de negocio (`tenants`, `memberships` y las del catálogo) tienen RLS activado con la política `tenant_isolation` para el rol
 `reservapro_tenant`. `db::begin_tenant_tx` abre una transacción con:
 
 ```sql
@@ -72,7 +96,7 @@ Los flujos sin empresa activa (registro, login, sesiones) usan el rol de conexi�
 **En producción**, el usuario de conexión debe ser miembro de `reservapro_tenant` (la migración hace
 `GRANT reservapro_tenant TO current_user`) y no debe ser superusuario.
 
-## Modelo previsto (resto de la Fase 3)
+## Modelo previsto (F3.3 en adelante)
 
 ```mermaid
 erDiagram

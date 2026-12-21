@@ -4,7 +4,8 @@
 - [x] **Fase 2 — Fundación**: repo, backend, frontend, Compose, migraciones, errores, logs, CI y documentación.
 - [x] **F3.1** Auth: registro, login, logout, sesiones, recuperación de contraseña, tenants, memberships, RBAC, RLS y rate limiting.
   Pendiente para más adelante: cambiar de empresa activa, invitar miembros, verificación de email.
-- [ ] **F3.2** Sucursales, horarios comerciales, servicios, empleados y asignación de servicios.
+- [x] **F3.2** Sucursales, horarios comerciales, servicios, empleados y asignación de servicios.
+  La interfaz muestra una sola sucursal (el modelo admite varias).
 - [ ] **F3.3** Horarios de empleado, descansos, bloqueos manuales y motor de disponibilidad (zonas horarias, DST, anticipación).
 - [ ] **F3.4** Reservas: crear, reprogramar, cancelar, estados, concurrencia (EXCLUDE) e historial.
 - [ ] **F3.5** Página pública `/b/:slug` y reserva sin cuenta.

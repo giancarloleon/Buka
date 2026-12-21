@@ -11,7 +11,7 @@ y una SPA React + TypeScript estricto. Fase actual: ver `docs/ROADMAP.md`.
 - Backend (`backend/`): `cargo run`, `cargo test` (los tests de integración necesitan `DATABASE_URL` y Postgres),
   `cargo clippy --all-targets -- -D warnings`, `cargo fmt --all`.
 - Migración nueva: `sqlx migrate add -r <nombre> --source backend/migrations` y después `cargo test`.
-- Frontend (`frontend/`): `pnpm dev`, `pnpm test`, `pnpm lint`, `pnpm build` (incluye `tsc`).
+- Frontend (`frontend/`): `pnpm dev`, `pnpm test`, `pnpm lint`, `pnpm format`, `pnpm build` (incluye `tsc`).
 
 ## Reglas no negociables
 - **Tenant:** el `tenant_id` sale siempre del contexto autenticado (`TenantCtx`), nunca del body ni de la query.
@@ -23,7 +23,10 @@ y una SPA React + TypeScript estricto. Fase actual: ver `docs/ROADMAP.md`.
 - **Autorización** en el backend, en cada handler; ocultar botones en el frontend no protege nada.
 - **Errores:** los handlers devuelven `AppResult<T>`; nunca exponer detalles internos al cliente.
 - **Logs:** nunca registrar contraseñas, tokens, cookies ni `DATABASE_URL`.
-- **SQL:** solo consultas parametrizadas de SQLx; nada de `format!` con SQL.
+- **SQL:** solo consultas parametrizadas de SQLx. `format!` + `sqlx::AssertSqlSafe` solo para unir fragmentos
+  SQL constantes del propio código (p. ej. un `SELECT` compartido), nunca con valores.
+- **Referencias entre tablas de negocio:** FK compuesta `(tenant_id, id)`; los ids recibidos en el cuerpo se
+  verifican con `ensure_owned` (422 si no son de la empresa). Ids de ruta con `IdPath` (404 si no existen).
 - **Sesión:** cookie httpOnly opaca (ADR 0004); nada de tokens en `localStorage`. Las mutaciones llevan CSRF
   (el cliente HTTP del frontend lo gestiona solo).
 - No sustituir tecnologías del stack. Cada dependencia nueva se justifica en el PR o commit.

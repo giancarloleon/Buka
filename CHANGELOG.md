@@ -4,6 +4,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F3.2 Catálogo
+- Sucursales (el registro crea la principal) y horario comercial con varios tramos por día.
+- Servicios con precio en unidad mínima, duración, tiempo de limpieza y estado activo/inactivo.
+- Empleados y asignación de servicios, editable desde el empleado o desde el servicio.
+- Aislamiento reforzado: FKs compuestas `(tenant_id, id)` y RLS en todas las tablas nuevas; ids de otra
+  empresa responden 404 (ruta) o 422 (cuerpo).
+- Frontend: pantallas de Servicios y Empleados (diálogos, confirmación al borrar, avisos), datos del local
+  y editor de horario en Configuración; carga de pantallas bajo demanda; Prettier.
+- 82 tests de backend y 47 de frontend.
+
+### Fixed
+- `.env` con `MAIL_FROM` sin comillas hacía que se ignorara el archivo entero sin avisar. Ahora va
+  entre comillas y la API registra un aviso si `.env` existe pero no se puede leer.
+
 ### Added — F3.1 Autenticación y empresas
 - Registro de negocio (usuario Owner + empresa + membresía en una transacción), login, logout y `/auth/me`.
 - Sesiones opacas en BD con cookie httpOnly, caducidad por inactividad y absoluta, revocación inmediata (ADR 0004).

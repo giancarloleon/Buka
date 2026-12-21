@@ -54,6 +54,23 @@ Este archivo resume las convenciones.
 | POST | `/api/v1/auth/password/reset` | — · rate limit | Cambia la contraseña con el token; revoca las sesiones (204) |
 | GET | `/api/v1/tenant` | cualquier rol | Perfil de la empresa activa |
 | PATCH | `/api/v1/tenant` | owner, admin | Actualiza `name`, `timezone` o `currency` |
+| GET | `/api/v1/branches` | cualquier rol | Sucursales (el registro crea la principal) |
+| POST | `/api/v1/branches` | owner, admin | Crea sucursal; sin `timezone` hereda la de la empresa |
+| GET · PATCH · DELETE | `/api/v1/branches/{id}` | lectura: todos · escritura: owner, admin | `DELETE` → 409 si es la última o tiene empleados |
+| GET · PUT | `/api/v1/branches/{id}/hours` | lectura: todos · escritura: owner, admin | Horario semanal completo; `PUT` lo sustituye |
+| GET · POST | `/api/v1/services` | lectura: todos · escritura: owner, admin | Servicios (nombre único por empresa → 409) |
+| GET · PATCH · DELETE | `/api/v1/services/{id}` | lectura: todos · escritura: owner, admin | |
+| PUT | `/api/v1/services/{id}/employees` | owner, admin | Sustituye los empleados que realizan el servicio |
+| GET · POST | `/api/v1/employees` | lectura: todos · escritura: owner, admin | Empleados; `POST` acepta `service_ids` |
+| GET · PATCH · DELETE | `/api/v1/employees/{id}` | lectura: todos · escritura: owner, admin | |
+| PUT | `/api/v1/employees/{id}/services` | owner, admin | Sustituye los servicios del empleado |
+
+### Reglas comunes del catálogo
+- Un id de otra empresa, inexistente o mal formado responde **404**; nunca se revela que existe.
+- Ids de otra empresa en el cuerpo (`branch_id`, `service_ids`, `employee_ids`) → **422** en ese campo.
+- `PATCH` es parcial: un campo omitido no cambia; en los campos de texto opcionales, `""` lo borra.
+- Precios en la **unidad mínima** de la moneda de la empresa (`price_cents`: 2550 PEN = S/ 25,50; en CLP, 1 = 1 peso).
+- Horas en `"HH:MM"`; días 1 = lunes … 7 = domingo. Tramos del mismo día solapados → 422 `intervals[i]`.
 
 ### Ejemplo: registro
 

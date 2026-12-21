@@ -37,6 +37,10 @@ src/
     health.rs    liveness y readiness
     auth/        handlers · dto · service · repo · session · password · csrf · rate_limit
     tenants/     handlers · dto · domain · repo
+    branches/    handlers · dto · domain (validación del horario) · repo
+    services/    handlers · dto · repo
+    employees/   handlers · dto · repo (incluye la relación empleado ↔ servicio)
+  serde_time.rs  horas "HH:MM" en JSON
 ```
 
 Flujo de una petición de negocio (a partir de la Fase 3):
@@ -70,7 +74,10 @@ Responsabilidades por capa:
 app/          providers (QueryClient) y tabla de rutas
 features/     una carpeta por funcionalidad:
   auth/         api.ts (hooks de TanStack Query), schemas.ts (Zod), components/, pages/
-  tenant/       configuración del negocio
+  tenant/       configuración del negocio (compone las tarjetas de branches/)
+  branches/     datos del local y editor de horario (lógica en hours.ts)
+  services/     listado y formulario de servicios
+  employees/    listado y formulario de empleados
   dashboard/    layout del panel e inicio
 pages/        páginas que no pertenecen a una feature (inicio, 404)
 components/   ui/ (shadcn/ui, generado) y componentes compartidos (FormField, NativeSelect…)
@@ -87,6 +94,8 @@ test/         setup y utilidades de Vitest (mockApi, renderApp)
   (`primary`, `muted`, `destructive`…), nunca colores sueltos.
 - **Contrato con la API:** cada respuesta se valida con Zod en `apiRequest`. Los tipos se generarán desde
   `/api/openapi.json` cuando haya endpoints de negocio.
+- **Code splitting:** cada pantalla se carga al visitarla (`lazy` en `app/router.tsx`).
+- **Dinero:** `shared/lib/money.ts` convierte entre texto y unidad mínima con aritmética de enteros.
 - **Mismo origen:** en desarrollo, Vite hace de proxy de `/api` y `/health`; en producción, un reverse proxy sirve
   la SPA y la API bajo el mismo dominio. Así las cookies `SameSite=Lax` funcionan sin CORS ([ADR 0004](adr/0004-sesiones-opacas.md)).
 

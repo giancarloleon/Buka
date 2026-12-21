@@ -48,6 +48,7 @@ curl -s -b jar localhost:5173/api/v1/auth/me
 | Lint / formato backend | `cargo clippy --all-targets -- -D warnings` · `cargo fmt --all` |
 | Tests frontend | `cd frontend && pnpm test` |
 | Lint / tipos / build frontend | `pnpm lint` · `pnpm typecheck` · `pnpm build` |
+| Formato frontend | `pnpm format` (CI ejecuta `pnpm format:check`) |
 
 El usuario de Postgres del Compose puede crear bases de datos, algo que necesita `#[sqlx::test]`.
 Los tests de integración usan `tests/common/mod.rs`: `TestApp` (app completa con mailer en memoria) y `Client`
