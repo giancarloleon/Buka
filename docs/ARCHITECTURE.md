@@ -39,7 +39,9 @@ src/
     tenants/     handlers · dto · domain · repo
     branches/    handlers · dto · domain (validación del horario) · repo
     services/    handlers · dto · repo
-    employees/   handlers · dto · repo (incluye la relación empleado ↔ servicio)
+    employees/   handlers · dto · repo (incluye la relación empleado ↔ servicio y su horario)
+    time_blocks/ handlers · dto · repo
+    availability/ domain (motor puro) · service (carga datos) · handlers · dto
   serde_time.rs  horas "HH:MM" en JSON
 ```
 
@@ -77,7 +79,8 @@ features/     una carpeta por funcionalidad:
   tenant/       configuración del negocio (compone las tarjetas de branches/)
   branches/     datos del local y editor de horario (lógica en hours.ts)
   services/     listado y formulario de servicios
-  employees/    listado y formulario de empleados
+  employees/    listado, formulario y página de horario/bloqueos de cada empleado
+  availability/ bloqueos (TimeBlocksCard) y vista previa de disponibilidad
   dashboard/    layout del panel e inicio
 pages/        páginas que no pertenecen a una feature (inicio, 404)
 components/   ui/ (shadcn/ui, generado) y componentes compartidos (FormField, NativeSelect…)
@@ -124,3 +127,20 @@ sequenceDiagram
   A->>DB: BEGIN; set_config(app.tenant_id); SET LOCAL ROLE reservapro_tenant; UPDATE …
   A-->>B: 200 { tenant }
 ```
+
+## Motor de disponibilidad
+
+```mermaid
+flowchart LR
+  BH[Horario del local] --> I((∩))
+  ES[Horario del empleado<br/>o el del local si no tiene] --> I
+  I --> G[Rejilla local cada N min]
+  G --> Z[Hora local → UTC<br/>inexistente: se omite<br/>repetida: la primera]
+  Z --> F{¿Cabe antes del cierre?<br/>¿Respeta la antelación?<br/>¿Servicio + limpieza libre<br/>de bloqueos y reservas?}
+  F -->|sí| S[Hora disponible]
+```
+
+`availability::domain::available_starts` es una función pura: recibe el día, la zona horaria, los tramos,
+las ocupaciones y la configuración, y devuelve instantes UTC. No toca la base de datos ni el reloj, por lo que
+se prueba con exactitud (incluidos los cambios de hora de Madrid). `availability::service` carga los datos y
+combina el resultado de cada empleado.

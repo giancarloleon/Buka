@@ -53,7 +53,7 @@ Este archivo resume las convenciones.
 | POST | `/api/v1/auth/password/forgot` | — · rate limit | Envía el enlace de recuperación (202 siempre) |
 | POST | `/api/v1/auth/password/reset` | — · rate limit | Cambia la contraseña con el token; revoca las sesiones (204) |
 | GET | `/api/v1/tenant` | cualquier rol | Perfil de la empresa activa |
-| PATCH | `/api/v1/tenant` | owner, admin | Actualiza `name`, `timezone` o `currency` |
+| PATCH | `/api/v1/tenant` | owner, admin | Actualiza nombre, zona, moneda y configuración de reservas (`slot_interval_minutes`, `min_advance_minutes`, `max_advance_days`) |
 | GET | `/api/v1/branches` | cualquier rol | Sucursales (el registro crea la principal) |
 | POST | `/api/v1/branches` | owner, admin | Crea sucursal; sin `timezone` hereda la de la empresa |
 | GET · PATCH · DELETE | `/api/v1/branches/{id}` | lectura: todos · escritura: owner, admin | `DELETE` → 409 si es la última o tiene empleados |
@@ -64,6 +64,11 @@ Este archivo resume las convenciones.
 | GET · POST | `/api/v1/employees` | lectura: todos · escritura: owner, admin | Empleados; `POST` acepta `service_ids` |
 | GET · PATCH · DELETE | `/api/v1/employees/{id}` | lectura: todos · escritura: owner, admin | |
 | PUT | `/api/v1/employees/{id}/services` | owner, admin | Sustituye los servicios del empleado |
+| GET · PUT | `/api/v1/employees/{id}/schedule` | lectura: todos · escritura: owner, admin | Horario propio; `[]` = usa el horario del local |
+| GET | `/api/v1/time-blocks?from&to&employee_id` | cualquier rol | Bloqueos que se solapan con el rango (por defecto, próximos 90 días) |
+| POST | `/api/v1/time-blocks` | owner, admin | Bloqueo de un empleado (`employee_id`) o de toda la sucursal (`branch_id`) |
+| DELETE | `/api/v1/time-blocks/{id}` | owner, admin | |
+| GET | `/api/v1/availability?service_id&date&employee_id` | cualquier rol | Horas libres de un día, combinando empleados |
 
 ### Reglas comunes del catálogo
 - Un id de otra empresa, inexistente o mal formado responde **404**; nunca se revela que existe.
@@ -71,6 +76,17 @@ Este archivo resume las convenciones.
 - `PATCH` es parcial: un campo omitido no cambia; en los campos de texto opcionales, `""` lo borra.
 - Precios en la **unidad mínima** de la moneda de la empresa (`price_cents`: 2550 PEN = S/ 25,50; en CLP, 1 = 1 peso).
 - Horas en `"HH:MM"`; días 1 = lunes … 7 = domingo. Tramos del mismo día solapados → 422 `intervals[i]`.
+
+### Disponibilidad y bloqueos
+- Los bloqueos se crean en **hora local de la sucursal** (`"2027-01-04T09:00"`) y el servidor los convierte
+  con su zona horaria; se devuelven en UTC. Una hora local inexistente (salto de primavera) → 422.
+- `GET /availability` devuelve `{ date, timezone, slots: [{ starts_at, ends_at, employee_ids }] }` con
+  instantes UTC. Muéstralos en `timezone`, no en la zona del navegador.
+- Reglas del cálculo (detalle en `availability/domain.rs`): horario del local ∩ horario del empleado;
+  horas de inicio cada `slot_interval_minutes` desde medianoche local; el servicio debe acabar antes del
+  cierre (la limpieza puede pasar del cierre); ni el servicio ni su limpieza pueden pisar un bloqueo;
+  entre `ahora + min_advance_minutes` y `hoy + max_advance_days`.
+- Las reservas existentes **todavía no se descuentan**: llegan en la F3.4.
 
 ### Ejemplo: registro
 

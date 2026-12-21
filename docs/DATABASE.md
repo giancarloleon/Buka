@@ -18,6 +18,7 @@ y en cada test (`#[sqlx::test]` crea una base de datos temporal por test).
 | `20261220000001_foundation` | Extensiones `citext` y `btree_gist`; función `set_updated_at()` |
 | `20261221000001_auth_tenants` | `users`, `tenants`, `memberships`, `sessions`, `password_reset_tokens`; rol `reservapro_tenant` y RLS |
 | `20261222000001_catalog` | `branches`, `business_hours` (tipo `timerange`), `services`, `employees`, `employee_services`; RLS |
+| `20261223000001_availability` | Configuración de reservas en `tenants`; `employee_schedules`, `time_blocks`; RLS |
 
 ### Identidad y empresas (F3.1)
 
@@ -81,6 +82,16 @@ erDiagram
   `price_cents bigint` en la unidad mínima; `buffer_minutes` = limpieza o preparación tras el servicio.
 - `employees.branch_id … ON DELETE RESTRICT`: no se borra una sucursal con empleados (la API responde 409).
 - `employees.user_id` (opcional) enlazará con una cuenta cuando existan las invitaciones.
+
+### Disponibilidad (F3.3)
+
+- `tenants.slot_interval_minutes` (5/10/15/20/30/60, por defecto 15), `min_advance_minutes` (por defecto 60) y
+  `max_advance_days` (por defecto 60).
+- `employee_schedules`: mismo formato y restricción anti-solape que `business_hours`. Sin filas = el empleado
+  usa el horario del local; con filas, los días sin tramos libra y los huecos entre tramos son descansos.
+  Por eso no hay tabla de descansos: sería un segundo modo de expresar lo mismo.
+- `time_blocks`: instantes UTC (`starts_at`, `ends_at`), con `employee_id` opcional (`NULL` = toda la sucursal).
+  FKs compuestas a sucursal y empleado.
 
 ### Row Level Security
 

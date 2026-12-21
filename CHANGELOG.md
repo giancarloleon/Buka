@@ -4,6 +4,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F3.3 Disponibilidad
+- Motor de disponibilidad puro y probado: intersección de horarios, rejilla configurable, duración +
+  limpieza, bloqueos, antelación mínima/máxima y zonas horarias con cambios de hora.
+- Configuración de reservas por negocio (intervalo, antelación mínima y máxima).
+- Horario semanal por empleado (los huecos entre tramos son descansos; sin horario = el del local).
+- Bloqueos puntuales por empleado o de toda la sucursal, introducidos en hora local.
+- `GET /api/v1/availability`.
+- Frontend: página de horario y bloqueos de cada empleado con vista previa de horas disponibles; tarjetas
+  de reservas y días cerrados en Configuración; editor semanal reutilizable.
+- 105 tests de backend y 58 de frontend.
+
 ### Added — F3.2 Catálogo
 - Sucursales (el registro crea la principal) y horario comercial con varios tramos por día.
 - Servicios con precio en unidad mínima, duración, tiempo de limpieza y estado activo/inactivo.

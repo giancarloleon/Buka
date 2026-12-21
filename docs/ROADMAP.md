@@ -6,7 +6,7 @@
   Pendiente para más adelante: cambiar de empresa activa, invitar miembros, verificación de email.
 - [x] **F3.2** Sucursales, horarios comerciales, servicios, empleados y asignación de servicios.
   La interfaz muestra una sola sucursal (el modelo admite varias).
-- [ ] **F3.3** Horarios de empleado, descansos, bloqueos manuales y motor de disponibilidad (zonas horarias, DST, anticipación).
+- [x] **F3.3** Horarios de empleado, descansos, bloqueos manuales y motor de disponibilidad (zonas horarias, DST, anticipación).
 - [ ] **F3.4** Reservas: crear, reprogramar, cancelar, estados, concurrencia (EXCLUDE) e historial.
 - [ ] **F3.5** Página pública `/b/:slug` y reserva sin cuenta.
 - [ ] **F3.6** Panel: resumen, calendario, próximas citas, clientes e indicadores.
