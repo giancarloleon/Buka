@@ -5,6 +5,7 @@ pub mod availability;
 pub mod bookings;
 pub mod branches;
 pub mod customers;
+pub mod dashboard;
 pub mod employees;
 pub mod health;
 pub mod public;

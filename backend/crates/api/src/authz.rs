@@ -42,6 +42,8 @@ pub enum Permission {
     /// Los empleados atienden el mostrador, así que también pueden. (Limitarlos a sus
     /// propias reservas requiere enlazar empleado ↔ cuenta: pendiente de invitaciones.)
     BookingsWrite,
+    /// Indicadores del negocio (incluyen ingresos): solo propietario y administradores.
+    ReportsRead,
 }
 
 impl Role {
@@ -50,7 +52,7 @@ impl Role {
         use Permission::*;
         match permission {
             TenantRead | CatalogRead | BookingsRead | BookingsWrite => true,
-            TenantUpdate | CatalogWrite => matches!(self, Role::Owner | Role::Admin),
+            TenantUpdate | CatalogWrite | ReportsRead => matches!(self, Role::Owner | Role::Admin),
         }
     }
 }
@@ -104,7 +106,7 @@ mod tests {
             assert!(role.can(Permission::BookingsRead));
             assert!(role.can(Permission::BookingsWrite));
         }
-        for write in [Permission::TenantUpdate, Permission::CatalogWrite] {
+        for write in [Permission::TenantUpdate, Permission::CatalogWrite, Permission::ReportsRead] {
             assert!(Role::Owner.can(write));
             assert!(Role::Admin.can(write));
             assert!(!Role::Employee.can(write));
