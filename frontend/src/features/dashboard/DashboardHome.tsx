@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { EmptyState } from '@/components/empty-state'
 import { UnlinkedNotice } from '@/components/unlinked-notice'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useCanManage, useIsUnlinkedEmployee, useMe } from '@/features/auth/api'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { useMainBranch } from '@/features/branches/api'
@@ -52,11 +52,13 @@ function TodayPanel({ timezone }: { timezone: string }) {
 
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between">
+      <CardHeader>
         <CardTitle>Hoy</CardTitle>
-        <Link to="/app/agenda" className="text-sm font-medium text-primary hover:underline">
-          Ver agenda
-        </Link>
+        <CardAction>
+          <Link to="/app/agenda" className="text-sm font-medium text-primary hover:underline">
+            Ver agenda
+          </Link>
+        </CardAction>
       </CardHeader>
       <CardContent className="grid gap-4">
         {isError && <FormAlert message="No se pudieron cargar las citas de hoy." />}
@@ -100,6 +102,11 @@ function TodayPanel({ timezone }: { timezone: string }) {
       </CardContent>
     </Card>
   )
+}
+
+/** "1 cancelada", "3 canceladas". */
+function count(n: number, singular: string, plural: string): string {
+  return `${n} ${n === 1 ? singular : plural}`
 }
 
 function percent(part: number, total: number): string {
@@ -152,12 +159,12 @@ function Reports({ timezone }: { timezone: string }) {
               {
                 label: 'Reservas',
                 value: String(data.totals.bookings - data.totals.cancelled),
-                hint: `${data.totals.cancelled} canceladas`,
+                hint: count(data.totals.cancelled, 'cancelada', 'canceladas'),
               },
               {
                 label: 'Ingresos realizados',
                 value: formatMoney(data.totals.revenue_completed_cents, data.currency),
-                hint: `${data.totals.completed} completadas`,
+                hint: count(data.totals.completed, 'completada', 'completadas'),
               },
               {
                 label: 'Ingresos previstos',
@@ -195,7 +202,7 @@ function Reports({ timezone }: { timezone: string }) {
 
           <div className="grid gap-4 md:grid-cols-2">
             <Card>
-              <CardContent className="pt-6">
+              <CardContent>
                 <RankedBars
                   title="Servicios más reservados"
                   items={data.by_service}
@@ -205,7 +212,7 @@ function Reports({ timezone }: { timezone: string }) {
               </CardContent>
             </Card>
             <Card>
-              <CardContent className="pt-6">
+              <CardContent>
                 <RankedBars
                   title="Reservas por empleado"
                   items={data.by_employee}

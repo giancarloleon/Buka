@@ -24,6 +24,8 @@ export default defineConfig({
   },
   test: {
     globals: true,
+    // Las pruebas E2E (e2e/) las ejecuta Playwright, no Vitest.
+    include: ['src/**/*.test.{ts,tsx}'],
     environment: 'happy-dom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
