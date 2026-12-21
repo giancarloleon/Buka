@@ -59,7 +59,7 @@ Este archivo resume las convenciones.
 | DELETE | `/api/v1/auth/sessions/{id}` | sesión | Cierra otra sesión propia (204; 404 si no es suya; 409 si es la actual) |
 | POST | `/api/v1/auth/sessions/revoke-others` | sesión | Cierra todas las sesiones propias menos la actual (204) |
 | GET | `/api/v1/tenant` | cualquier rol | Perfil de la empresa activa |
-| PATCH | `/api/v1/tenant` | owner, admin | Actualiza nombre, zona, moneda, configuración de reservas (`slot_interval_minutes`, `min_advance_minutes`, `max_advance_days`, `require_booking_approval`) y de avisos (`reminders_enabled`, `reminder_hours_before` de 1 a 72, `notify_team`) |
+| PATCH | `/api/v1/tenant` | owner, admin | Actualiza nombre, zona, moneda, configuración de reservas (`slot_interval_minutes`, `min_advance_minutes`, `max_advance_days`, `require_booking_approval`) y de avisos (`reminders_enabled`, `reminder_hours_before` de 1 a 72, `notify_team`) y de cambios del cliente (`customer_change_min_hours` de 0 a 168, `customer_max_reschedules` de 0 a 10) |
 | GET | `/api/v1/branches` | cualquier rol | Sucursales (el registro crea la principal) |
 | POST | `/api/v1/branches` | owner, admin | Crea sucursal; sin `timezone` hereda la de la empresa |
 | GET · PATCH · DELETE | `/api/v1/branches/{id}` | lectura: todos · escritura: owner, admin | `DELETE` → 409 si es la última o tiene empleados |
@@ -169,7 +169,8 @@ también exigen el token CSRF (la SPA lo gestiona sola).
 | GET | `/public/{slug}/availability?service_id&date&employee_id` | lectura | Horas libres para clientes |
 | POST | `/public/{slug}/bookings` | escritura (5, ≈5/min) | Reserva del cliente; devuelve `manage_token` |
 | GET | `/public/{slug}/bookings/{id}?token=` | lectura | Ver la reserva con el token de su enlace |
-| POST | `/public/{slug}/bookings/{id}/cancel` | escritura | `{ token }`; cancela si aún no ha empezado |
+| POST | `/public/{slug}/bookings/{id}/cancel` | escritura | `{ token }`; cancela dentro del plazo del negocio |
+| POST | `/public/{slug}/bookings/{id}/reschedule` | escritura | `{ token, starts_at, employee_id? }`; cambia la hora dentro del plazo y del número de cambios |
 
 Reglas:
 - Solo se exponen datos públicos: nunca emails o teléfonos de empleados ni datos de otros clientes.
@@ -182,3 +183,12 @@ Reglas:
 - La ficha de cliente existente solo se reutiliza si coinciden **email y teléfono**; si no, se crea otra.
 - Token incorrecto = `404` (no revela si la reserva existe). Se guarda solo su SHA-256.
 - Los errores de campos anidados usan rutas con punto: `customer.phone`.
+- **Cambios del cliente (F5.3):** cancelar y reprogramar se admiten hasta `customer_change_min_hours` antes de
+  la cita (0 = hasta que empiece); reprogramar, como mucho `customer_max_reschedules` veces por reserva
+  (0 = no se permite; los cambios del panel no cuentan). Fuera de plazo, cambios agotados o reserva no
+  activa → `409` con el motivo. La nueva hora sigue las mismas reglas que al reservar (horas ofrecidas,
+  ventana de reserva); la propia reserva no cuenta como ocupación. Sin `employee_id`, cualquier profesional
+  libre. Si el negocio confirma manualmente (`require_booking_approval`), la reserva vuelve a `pending`.
+  Avisa al cliente ("Has cambiado tu reserva") y al equipo.
+- La vista de la reserva incluye `service_id`, `employee_id`, `can_cancel`, `can_reschedule`,
+  `changes_until` (último momento para cambios online) y `reschedules_left`, calculados en el servidor.

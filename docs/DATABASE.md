@@ -24,6 +24,7 @@ y en cada test (`#[sqlx::test]` crea una base de datos temporal por test).
 | `20261226000001_invitations` | `invitations`; vínculo único empleado ↔ cuenta; vista `tenant_members`; RLS |
 | `20261227000001_notifications` | Ajustes de avisos en `tenants`; `booking_links` (sustituye a `bookings.public_token_hash`, que se migra); `bookings.reminder_sent_for`; cola `notifications`; RLS |
 | `20261228000001_account_security` | `users.email_verified_at` (las cuentas existentes quedan verificadas), `sessions.device`, `email_verification_tokens` |
+| `20261229000001_customer_reschedule` | `tenants.customer_change_min_hours` y `customer_max_reschedules`; `bookings.customer_reschedules`; tipos de aviso `booking_rescheduled_by_customer` y `team_booking_rescheduled` |
 
 ### Identidad y empresas (F3.1)
 
@@ -124,6 +125,9 @@ CONSTRAINT bookings_no_overlap EXCLUDE USING gist (
 - `bookings.reminder_sent_for` guarda la hora de inicio cuyo recordatorio ya se gestionó: al reprogramar deja
   de coincidir con `starts_at` y el recordatorio vuelve a tocar, sin tener que "reiniciar" nada.
 - `bookings` gana `UNIQUE (tenant_id, id)` como destino de las FK compuestas de estas tablas.
+- F5.3: `bookings.customer_reschedules` cuenta solo los cambios de hora hechos por el cliente con su enlace;
+  se compara con `tenants.customer_max_reschedules`. Las reglas (plazo y límite) viven en
+  `bookings::domain::CustomerPolicy`, con tests unitarios.
 
 ### Row Level Security
 

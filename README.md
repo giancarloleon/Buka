@@ -5,8 +5,9 @@ Primer mercado: barberías y peluquerías. La arquitectura admite añadir cancha
 deportivas, restaurantes y otros negocios basados en citas.
 
 > Estado: panel completo (indicadores, calendario, agenda, clientes, catálogo, horarios, equipo con
-> invitaciones), página pública de reservas, landing y modo oscuro. Próximo: revisión final (F4) y
-> despliegue. Ver [ROADMAP](docs/ROADMAP.md).
+> invitaciones), página pública de reservas (el cliente puede cambiar o cancelar su cita con su enlace),
+> avisos por email, verificación de email y sesiones, landing y modo oscuro. Próximo: despliegue y
+> post-MVP. Ver [ROADMAP](docs/ROADMAP.md).
 
 ## Stack
 

@@ -4,6 +4,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F5.3 Reprogramar por el cliente
+- Desde "gestionar mi reserva" el cliente puede **cambiar la fecha u hora** (con el mismo profesional o con
+  cualquiera libre), eligiendo entre las horas ofrecidas. Recibe un correo con la nueva hora y el equipo un aviso.
+- Configuración → Reservas: hasta cuándo puede el cliente cancelar o cambiar online (por defecto, hasta que
+  empiece la cita) y cuántas veces puede cambiar la hora (por defecto, 2; los cambios del panel no cuentan).
+- Si el negocio confirma las reservas manualmente, la nueva hora queda pendiente de confirmar.
+- Endpoint `POST /api/v1/public/{slug}/bookings/{id}/reschedule`; la vista de la reserva indica qué puede
+  hacer el cliente (`can_cancel`, `can_reschedule`, `changes_until`, `reschedules_left`).
+- 174 tests de backend y 120 de frontend; la prueba E2E del cliente también cambia la hora.
+
+### Changed
+- Cancelar desde el enlace respeta el plazo de cambios del negocio (`409` fuera de plazo).
+- El selector de día y hora de la página pública es un componente reutilizable (`DayTimePicker`).
+
 ### Added — F5.2 Cuenta y seguridad
 - Verificación de email: al registrarse llega un enlace (válido 24 h, de un solo uso) y el panel muestra un
   aviso con "Reenviar enlace". Aceptar una invitación o restablecer la contraseña también verifican.

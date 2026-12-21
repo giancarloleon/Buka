@@ -8,7 +8,7 @@
 - [x] **F3.3** Horarios de empleado, descansos, bloqueos manuales y motor de disponibilidad (zonas horarias, DST, anticipación).
 - [x] **F3.4** Reservas: crear, reprogramar, cancelar, estados, concurrencia (EXCLUDE) e historial; clientes.
 - [x] **F3.5** Página pública `/b/:slug` y reserva sin cuenta, con enlace para ver o cancelar.
-  Pendiente: reprogramar desde el enlace del cliente; verificación de teléfono/email si aparece abuso.
+  Pendiente: verificación de teléfono/email si aparece abuso (reprogramar desde el enlace: F5.3).
 - [x] **F3.6** Panel: citas de hoy, indicadores por periodo, gráfica de reservas por día, rankings y
   calendario semanal por empleado.
 - [x] **Cuentas de equipo:** invitaciones por email, empleados vinculados a su ficha que gestionan solo su
@@ -25,4 +25,6 @@
 - [x] **F5.2 Cuenta y seguridad:** verificación de email (sin ella no se publica la página ni se invita),
   sesiones abiertas con su dispositivo y cierre remoto, y cambio de contraseña.
   Pendiente: cambiar el email de la cuenta y 2FA.
+- [x] **F5.3 Reprogramar por el cliente:** cambiar la fecha u hora desde el enlace del correo, con plazo para
+  cambios y número máximo de cambios por negocio, y avisos al cliente y al equipo.
 - [ ] **Post-MVP:** suscripciones y pagos, analítica, verticales (canchas, restaurantes).
