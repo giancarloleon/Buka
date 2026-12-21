@@ -1,8 +1,7 @@
 # Roadmap
 
 - [x] **Fase 1 — Inspección y planificación**
-- [ ] **Fase 2 — Fundación** (verificada en local): repo, backend, frontend, Compose, migraciones, errores, logs, CI y documentación.
-  Pendiente: primer CI en verde en GitHub.
+- [x] **Fase 2 — Fundación**: repo, backend, frontend, Compose, migraciones, errores, logs, CI y documentación.
 - [ ] **F3.1** Auth: registro, login, logout, sesiones, recuperación de contraseña, tenants, memberships, RBAC y rate limiting.
 - [ ] **F3.2** Sucursales, horarios comerciales, servicios, empleados y asignación de servicios.
 - [ ] **F3.3** Horarios de empleado, descansos, bloqueos manuales y motor de disponibilidad (zonas horarias, DST, anticipación).
