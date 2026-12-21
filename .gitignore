@@ -2,6 +2,9 @@
 .env
 .env.*
 !.env.example
+!.env.prod.example
+# Copias de seguridad de producción (deploy/backups/)
+deploy/backups/
 
 # Rust
 backend/target/

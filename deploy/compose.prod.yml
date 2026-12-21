@@ -1,0 +1,135 @@
+# Producción en un servidor con Docker (ver docs/DEPLOYMENT.md).
+#   cp .env.prod.example .env    # y rellénalo
+#   docker compose -f compose.prod.yml pull     # imágenes publicadas en GHCR (tag v*)
+#   docker compose -f compose.prod.yml up -d
+# Para compilar aquí en vez de descargar: `up -d --build`.
+#
+# Modo A (por defecto): Caddy sirve la SPA y la API en ${DOMAIN}.
+# Modo B (frontend en Vercel): CADDYFILE=Caddyfile.api-only y la API en ${API_DOMAIN}.
+name: reservapro
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  db:
+    <<: *hardening
+    image: postgres:18-alpine
+    # PostgreSQL necesita cambiar de usuario y de dueño a sus archivos al arrancar.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-reservapro}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-reservapro}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    tmpfs: [/tmp, /run/postgresql]
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    # Sin puertos publicados: solo la API y las copias llegan a la base de datos.
+    networks: [internal]
+
+  api:
+    <<: *hardening
+    image: ${IMAGE_REGISTRY:-ghcr.io/giancarloleon}/reservapro-api:${VERSION:-latest}
+    build: { context: ../backend }
+    environment:
+      APP_ENV: production
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8080
+      DATABASE_URL: postgres://${POSTGRES_USER:-reservapro}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-reservapro}
+      DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-10}
+      # URL del frontend: los enlaces de los correos apuntan aquí.
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-https://${DOMAIN}}
+      # Modo A: vacío (mismo dominio). Modo B: el dominio del frontend en Vercel.
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      COOKIE_SECURE: "true"
+      # Caddy sobrescribe X-Forwarded-For con la IP real del cliente.
+      TRUST_PROXY_HEADERS: "true"
+      LOG_FORMAT: json
+      RUST_LOG: ${RUST_LOG:-api=info,tower_http=info}
+      SMTP_HOST: ${SMTP_HOST:?falta SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_TLS: ${SMTP_TLS:-starttls}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:?falta MAIL_FROM}
+      TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?falta TOTP_ENCRYPTION_KEY}
+    healthcheck:
+      test: ["CMD", "api", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    depends_on:
+      db: { condition: service_healthy }
+    # `internal` para la base de datos; `edge` para Caddy y para salir al servidor SMTP.
+    networks: [internal, edge]
+
+  caddy:
+    <<: *hardening
+    image: ${IMAGE_REGISTRY:-ghcr.io/giancarloleon}/reservapro-web:${VERSION:-latest}
+    build:
+      context: ../frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-}
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      API_DOMAIN: ${API_DOMAIN:-}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./caddy/${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
+      # Certificados: si se pierden, Caddy los vuelve a pedir (con límites de Let's Encrypt).
+      - caddy_data:/data
+      - caddy_config:/config
+    tmpfs: [/tmp]
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [edge]
+
+  backup:
+    <<: *hardening
+    image: postgres:18-alpine
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    user: "0:0"
+    cap_add: [DAC_OVERRIDE]
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-reservapro}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-reservapro}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - ./backup/backup.sh:/backup.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    tmpfs: [/tmp]
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [internal]
+
+networks:
+  # Sin salida a Internet: la base de datos no es alcanzable desde fuera ni puede llamar fuera.
+  internal:
+    internal: true
+  edge: {}
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

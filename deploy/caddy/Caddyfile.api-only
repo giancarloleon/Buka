@@ -1,0 +1,29 @@
+# Modo B: el frontend está en Vercel (ver frontend/vercel.json). Este servidor solo publica la API
+# en {$API_DOMAIN} (p. ej. api.tudominio.com). Las cabeceras de la SPA las pone Vercel.
+{
+	email {$ACME_EMAIL}
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		# Respuestas JSON: no cargan nada ni se incrustan.
+		Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+	handle /health/live {
+		reverse_proxy api:8080
+	}
+	handle {
+		respond 404
+	}
+}

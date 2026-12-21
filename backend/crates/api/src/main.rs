@@ -1,12 +1,20 @@
 use std::{net::SocketAddr, sync::Arc};
 
 use api::{
-    app, config::Config, db, mail::Mailer, modules::notifications, state::AppState, telemetry,
+    app, config::Config, db, healthcheck, mail::Mailer, modules::notifications, state::AppState,
+    telemetry,
 };
 use tokio::net::TcpListener;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    // `api healthcheck`: sonda del contenedor (ver `healthcheck.rs`). No lee la configuración
+    // completa ni abre conexiones a la base de datos: solo pregunta a la API que ya corre.
+    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+        let addr = healthcheck::local_addr(std::env::var("APP_PORT").ok().as_deref())?;
+        return healthcheck::probe(addr).await.map_err(|e| format!("healthcheck: {e}").into());
+    }
+
     // `.env` es opcional: en producción las variables vienen del entorno.
     // Pero si existe y no se puede leer, hay que avisar: si no, se usarían los
     // valores por defecto sin que nadie lo note.
