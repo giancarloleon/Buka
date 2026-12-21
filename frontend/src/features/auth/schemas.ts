@@ -74,3 +74,21 @@ export function slugify(input: string): string {
     .slice(0, 63)
     .replace(/-+$/g, '')
 }
+
+// --- Verificación en dos pasos y cambio de email -------------------------------
+
+/** Código de 6 dígitos de la app, o un código de recuperación (`xxxxx-xxxxx`). */
+const twoFactorCode = z.string().trim().min(1, 'Introduce el código').max(32, 'Código no válido')
+const currentPassword = z.string().min(1, 'Introduce tu contraseña')
+
+export const twoFactorCodeSchema = z.object({ code: twoFactorCode })
+export type TwoFactorCodeValues = z.infer<typeof twoFactorCodeSchema>
+
+export const passwordConfirmationSchema = z.object({ password: currentPassword })
+export type PasswordConfirmationValues = z.infer<typeof passwordConfirmationSchema>
+
+export const passwordAndCodeSchema = z.object({ password: currentPassword, code: twoFactorCode })
+export type PasswordAndCodeValues = z.infer<typeof passwordAndCodeSchema>
+
+export const changeEmailSchema = z.object({ new_email: email, password: currentPassword })
+export type ChangeEmailValues = z.infer<typeof changeEmailSchema>

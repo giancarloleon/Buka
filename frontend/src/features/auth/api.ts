@@ -14,6 +14,10 @@ export const meSchema = z.object({
     is_superadmin: z.boolean(),
     /** Hasta que se verifica, la página pública no se publica ni se puede invitar al equipo. */
     email_verified: z.boolean(),
+    /** Pide un código de la app de autenticación al iniciar sesión. */
+    two_factor_enabled: z.boolean(),
+    /** Email nuevo a la espera de que se abra el enlace enviado a esa dirección. */
+    pending_email: z.string().nullable(),
   }),
   tenant: z
     .object({
@@ -47,11 +51,35 @@ export function useMe() {
   })
 }
 
+/** Contraseña correcta en una cuenta con 2FA: falta el código (la cookie `rp_2fa` lo identifica). */
+const twoFactorRequiredSchema = z.object({ two_factor_required: z.literal(true) })
+const loginResponseSchema = z.union([meSchema, twoFactorRequiredSchema])
+export type LoginResult = { kind: 'session'; me: Me } | { kind: 'two_factor' }
+
 export function useLogin() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (values: LoginValues) =>
-      apiRequest('/api/v1/auth/login', meSchema, { method: 'POST', body: values }),
+    mutationFn: async (values: LoginValues): Promise<LoginResult> => {
+      const res = await apiRequest('/api/v1/auth/login', loginResponseSchema, {
+        method: 'POST',
+        body: values,
+      })
+      return 'user' in res ? { kind: 'session', me: res } : { kind: 'two_factor' }
+    },
+    onSuccess: (result) => {
+      if (result.kind !== 'session') return
+      queryClient.clear()
+      queryClient.setQueryData(meQueryKey, result.me)
+    },
+  })
+}
+
+/** Segundo paso del login: código de la app o código de recuperación. */
+export function useLoginTwoFactor() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (code: string) =>
+      apiRequest('/api/v1/auth/login/2fa', meSchema, { method: 'POST', body: { code } }),
     onSuccess: (me) => {
       queryClient.clear()
       queryClient.setQueryData(meQueryKey, me)

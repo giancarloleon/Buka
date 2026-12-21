@@ -37,6 +37,12 @@ const pages: RouteObject[] = [
     }),
   },
   {
+    path: '/confirmar-email',
+    lazy: async () => ({
+      Component: (await import('@/features/account/pages/ConfirmEmailChangePage')).ConfirmEmailChangePage,
+    }),
+  },
+  {
     path: '/reset-password',
     lazy: async () => ({
       Component: (await import('@/features/auth/pages/ResetPasswordPage')).ResetPasswordPage,
