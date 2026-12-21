@@ -13,6 +13,7 @@ import { BranchCard } from '@/features/branches/BranchCard'
 import { BusinessHoursCard } from '@/features/branches/BusinessHoursCard'
 import { TimeBlocksCard } from '@/features/availability/TimeBlocksCard'
 import { BookingSettingsCard } from './BookingSettingsCard'
+import { NotificationSettingsCard } from './NotificationSettingsCard'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { businessTypes } from '@/features/auth/schemas'
 import { applyServerErrors } from '@/shared/forms/server-errors'
@@ -142,6 +143,7 @@ export function TenantSettingsPage() {
       {branch && <BranchCard branch={branch} canEdit={canEdit} />}
       {branch && <BusinessHoursCard branchId={branch.id} canEdit={canEdit} />}
       <BookingSettingsCard key={tenant.updated_at} tenant={tenant} canEdit={canEdit} />
+      <NotificationSettingsCard key={`n-${tenant.updated_at}`} tenant={tenant} canEdit={canEdit} />
       {branch && (
         <TimeBlocksCard
           scope={{ branchId: branch.id }}

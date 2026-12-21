@@ -14,6 +14,9 @@ export const tenantSchema = z.object({
   min_advance_minutes: z.number().int(),
   max_advance_days: z.number().int(),
   require_booking_approval: z.boolean(),
+  reminders_enabled: z.boolean(),
+  reminder_hours_before: z.number().int(),
+  notify_team: z.boolean(),
   created_at: z.string(),
   updated_at: z.string(),
 })
@@ -38,6 +41,9 @@ export type TenantUpdate = Partial<
     | 'min_advance_minutes'
     | 'max_advance_days'
     | 'require_booking_approval'
+    | 'reminders_enabled'
+    | 'reminder_hours_before'
+    | 'notify_team'
   >
 >
 
