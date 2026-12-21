@@ -59,7 +59,11 @@ pub async fn create(
     ctx: TenantCtx,
     ValidatedJson(req): ValidatedJson<CreateTimeBlockRequest>,
 ) -> AppResult<(StatusCode, Json<TimeBlockResponse>)> {
-    ctx.require(Permission::CatalogWrite)?;
+    // Un empleado puede bloquear su propia agenda; los cierres del local, solo propietario y administradores.
+    match req.employee_id {
+        Some(employee_id) if ctx.can_manage_employee_agenda(employee_id) => {}
+        _ => ctx.require(Permission::CatalogWrite)?,
+    }
     let mut tx = ctx.begin(&s.db).await?;
 
     // La sucursal (y su zona horaria) sale del empleado o del `branch_id`, nunca de ambos.
@@ -112,8 +116,12 @@ pub async fn delete(
     ctx: TenantCtx,
     IdPath(id): IdPath,
 ) -> AppResult<StatusCode> {
-    ctx.require(Permission::CatalogWrite)?;
+    ctx.require(Permission::CatalogRead)?;
     let mut tx = ctx.begin(&s.db).await?;
+    match repo::employee_of(&mut tx, ctx.tenant_id, id).await?.ok_or(AppError::NotFound)? {
+        Some(employee_id) if ctx.can_manage_employee_agenda(employee_id) => {}
+        _ => ctx.require(Permission::CatalogWrite)?,
+    }
     if !repo::delete(&mut tx, ctx.tenant_id, id).await? {
         return Err(AppError::NotFound);
     }

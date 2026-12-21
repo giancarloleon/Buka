@@ -9,7 +9,7 @@ use super::{
     service,
 };
 use crate::{
-    authz::{Permission, TenantCtx},
+    authz::{BookingScope, Permission, TenantCtx},
     error::{AppError, AppResult},
     extract::{ApiQuery, IdPath, ValidatedJson},
     state::AppState,
@@ -36,14 +36,13 @@ pub async fn list(
                 .into(),
         ));
     }
-    let mut tx = ctx.begin(&s.db).await?;
-    let filter = ListFilter {
-        from,
-        to,
-        employee_id: q.employee_id,
-        customer_id: q.customer_id,
-        status: q.status,
+    // Un empleado solo ve sus propias reservas, pida lo que pida.
+    let employee_id = match ctx.booking_scope()? {
+        BookingScope::All => q.employee_id,
+        BookingScope::Employee(own) => Some(own),
     };
+    let mut tx = ctx.begin(&s.db).await?;
+    let filter = ListFilter { from, to, employee_id, customer_id: q.customer_id, status: q.status };
     let bookings = repo::list(&mut tx, ctx.tenant_id, &filter).await?;
     tx.commit().await?;
     Ok(Json(bookings))
@@ -58,9 +57,16 @@ pub async fn list(
 pub async fn create(
     State(s): State<AppState>,
     ctx: TenantCtx,
-    ValidatedJson(req): ValidatedJson<CreateBookingRequest>,
+    ValidatedJson(mut req): ValidatedJson<CreateBookingRequest>,
 ) -> AppResult<(StatusCode, Json<BookingResponse>)> {
     ctx.require(Permission::BookingsWrite)?;
+    // Un empleado reserva solo en su propia agenda.
+    if let BookingScope::Employee(own) = ctx.booking_scope()? {
+        match req.employee_id {
+            Some(other) if other != own => return Err(AppError::Forbidden),
+            _ => req.employee_id = Some(own),
+        }
+    }
     let mut tx = ctx.begin(&s.db).await?;
     let id = service::create(&mut tx, &ctx, req).await?;
     let booking = repo::find(&mut tx, ctx.tenant_id, id).await?.ok_or(AppError::NotFound)?;
@@ -78,6 +84,7 @@ pub async fn get(
 ) -> AppResult<Json<BookingResponse>> {
     ctx.require(Permission::BookingsRead)?;
     let mut tx = ctx.begin(&s.db).await?;
+    ensure_in_scope(&mut tx, &ctx, id).await?;
     let booking = repo::find(&mut tx, ctx.tenant_id, id).await?.ok_or(AppError::NotFound)?;
     tx.commit().await?;
     Ok(Json(booking))
@@ -93,6 +100,13 @@ pub async fn reschedule(
 ) -> AppResult<Json<BookingResponse>> {
     ctx.require(Permission::BookingsWrite)?;
     let mut tx = ctx.begin(&s.db).await?;
+    ensure_in_scope(&mut tx, &ctx, id).await?;
+    // Un empleado no puede pasar la reserva a la agenda de otro.
+    if let (BookingScope::Employee(own), Some(target)) = (ctx.booking_scope()?, req.employee_id)
+        && target != own
+    {
+        return Err(AppError::Forbidden);
+    }
     service::reschedule(&mut tx, &ctx, id, req).await?;
     let booking = repo::find(&mut tx, ctx.tenant_id, id).await?.ok_or(AppError::NotFound)?;
     tx.commit().await?;
@@ -110,8 +124,23 @@ pub async fn change_status(
 ) -> AppResult<Json<BookingResponse>> {
     ctx.require(Permission::BookingsWrite)?;
     let mut tx = ctx.begin(&s.db).await?;
+    ensure_in_scope(&mut tx, &ctx, id).await?;
     service::change_status(&mut tx, &ctx, id, req, Utc::now()).await?;
     let booking = repo::find(&mut tx, ctx.tenant_id, id).await?.ok_or(AppError::NotFound)?;
     tx.commit().await?;
     Ok(Json(booking))
+}
+
+/// Reserva fuera del alcance del usuario (la de otro empleado) = "no existe".
+async fn ensure_in_scope(
+    conn: &mut sqlx::PgConnection,
+    ctx: &TenantCtx,
+    id: uuid::Uuid,
+) -> AppResult<()> {
+    if let BookingScope::Employee(own) = ctx.booking_scope()?
+        && repo::employee_of(conn, ctx.tenant_id, id).await? != Some(own)
+    {
+        return Err(AppError::NotFound);
+    }
+    Ok(())
 }

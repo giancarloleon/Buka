@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::dto::{CreateEmployeeRequest, EmployeeResponse, UpdateEmployeeRequest};
 
 const SELECT: &str = "
-    SELECT e.id, e.branch_id, e.display_name, e.email::text AS email, e.phone, e.is_active,
+    SELECT e.id, e.branch_id, e.user_id, e.display_name, e.email::text AS email, e.phone, e.is_active,
            e.created_at, e.updated_at,
            COALESCE(array_agg(es.service_id ORDER BY es.service_id)
                     FILTER (WHERE es.service_id IS NOT NULL), '{}') AS service_ids

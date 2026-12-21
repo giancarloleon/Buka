@@ -75,6 +75,15 @@ const REQUEST_ID_HEADER: HeaderName = HeaderName::from_static("x-request-id");
         modules::bookings::handlers::reschedule,
         modules::bookings::handlers::change_status,
         modules::dashboard::summary,
+        auth::handlers::tenants,
+        auth::handlers::switch_tenant,
+        modules::team::handlers::list_members,
+        modules::team::handlers::remove_member,
+        modules::team::handlers::list_invitations,
+        modules::team::handlers::create_invitation,
+        modules::team::handlers::revoke_invitation,
+        modules::team::handlers::lookup,
+        modules::team::handlers::accept,
         modules::public::handlers::profile,
         modules::public::handlers::availability,
         modules::public::handlers::create_booking_public,
@@ -106,6 +115,7 @@ pub fn build(state: AppState) -> Router {
         .merge(modules::customers::router())
         .merge(modules::bookings::router())
         .merge(modules::dashboard::router())
+        .merge(modules::team::router(state.config.trust_proxy_headers))
         .merge(modules::public::router(state.config.trust_proxy_headers))
         .layer(middleware::from_fn(auth::csrf::require_csrf));
 

@@ -10,5 +10,6 @@ pub mod employees;
 pub mod health;
 pub mod public;
 pub mod services;
+pub mod team;
 pub mod tenants;
 pub mod time_blocks;

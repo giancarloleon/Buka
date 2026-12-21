@@ -203,7 +203,10 @@ pub async fn put_schedule(
     ValidatedJson(req): ValidatedJson<crate::modules::branches::dto::BusinessHours>,
 ) -> AppResult<Json<EmployeeScheduleResponse>> {
     use crate::modules::branches::domain::{Interval, validate_week};
-    ctx.require(Permission::CatalogWrite)?;
+    // Un empleado puede cambiar su propio horario; el de los demás, solo propietario y administradores.
+    if !ctx.can_manage_employee_agenda(id) {
+        return Err(AppError::Forbidden);
+    }
     let intervals: Vec<Interval> = req.intervals.iter().copied().map(Into::into).collect();
     validate_week(&intervals).map_err(AppError::Validation)?;
 

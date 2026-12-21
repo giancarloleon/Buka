@@ -485,20 +485,98 @@ async fn services_and_employees_with_bookings_cannot_be_deleted(pool: PgPool) {
 
 // --- Permisos y aislamiento ---------------------------------------------------
 
+/// Un empleado gestiona solo su propia agenda: sus reservas, su horario y sus bloqueos.
+/// Una cuenta de empleado sin ficha vinculada no ve reservas.
 #[sqlx::test(migrator = "api::db::MIGRATOR")]
-async fn employee_role_can_manage_bookings(pool: PgPool) {
+async fn employees_manage_only_their_own_agenda(pool: PgPool) {
     let app = TestApp::new(pool.clone());
     let mut owner = app.client();
     let s = setup(&mut owner, "centro").await;
+    let marta = add_employee(&mut owner, &s.branch, "Marta", &s.service).await;
     let tenant =
         owner.get("/api/v1/auth/me").await.body["tenant"]["id"].as_str().expect("id").to_string();
-    insert_member(&pool, &tenant, "emp@example.com", "employee").await;
-    let mut emp = app.client();
-    login(&mut emp, "emp@example.com", "una-clave-segura").await;
+    let luis_booking = id_of(book(&mut owner, &s, "09:00", Some(&s.employee)).await);
+    let marta_booking = id_of(book(&mut owner, &s, "09:00", Some(&marta)).await);
 
-    let id = id_of(book(&mut emp, &s, "09:00", None).await);
-    assert_eq!(status(&mut emp, &id, "cancelled").await.status, StatusCode::OK);
-    assert_eq!(emp.get("/api/v1/customers").await.status, StatusCode::OK);
+    // Cuenta de empleado sin ficha vinculada: no gestiona reservas.
+    insert_member(&pool, &tenant, "suelto@example.com", "employee").await;
+    let mut loose = app.client();
+    login(&mut loose, "suelto@example.com", "una-clave-segura").await;
+    assert_eq!(loose.get("/api/v1/bookings").await.status, StatusCode::FORBIDDEN);
+    assert_eq!(book(&mut loose, &s, "11:00", None).await.status, StatusCode::FORBIDDEN);
+
+    // Cuenta vinculada a la ficha de Luis.
+    insert_member(&pool, &tenant, "luis@example.com", "employee").await;
+    sqlx::query("UPDATE employees SET user_id = (SELECT id FROM users WHERE email = 'luis@example.com') WHERE id = $1")
+        .bind(s.employee.parse::<Uuid>().expect("uuid"))
+        .execute(&pool)
+        .await
+        .expect("link");
+    let mut luis = app.client();
+    login(&mut luis, "luis@example.com", "una-clave-segura").await;
+    assert_eq!(
+        luis.get("/api/v1/auth/me").await.body["tenant"]["employee_id"],
+        s.employee.as_str()
+    );
+
+    // Ve solo sus reservas, aunque pida las de otra.
+    let list = luis.get(&format!("/api/v1/bookings?employee_id={marta}")).await.body;
+    let ids: Vec<&str> =
+        list.as_array().expect("list").iter().filter_map(|b| b["id"].as_str()).collect();
+    assert_eq!(ids, [luis_booking.as_str()]);
+    assert_eq!(
+        luis.get(&format!("/api/v1/bookings/{marta_booking}")).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(status(&mut luis, &marta_booking, "cancelled").await.status, StatusCode::NOT_FOUND);
+
+    // Reserva en su agenda (sin indicar empleado) pero no en la de otro.
+    let own = book(&mut luis, &s, "10:00", None).await;
+    assert_eq!(own.status, StatusCode::CREATED);
+    assert_eq!(own.body["employee_id"], s.employee.as_str());
+    assert_eq!(book(&mut luis, &s, "11:00", Some(&marta)).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(status(&mut luis, &luis_booking, "cancelled").await.status, StatusCode::OK);
+
+    // Su horario y sus bloqueos sí; los de otros y los del local, no.
+    let schedule =
+        json!({"intervals": [{"weekday": 1, "opens_at": "09:00", "closes_at": "12:00"}]});
+    assert_eq!(
+        put(&mut luis, &format!("/api/v1/employees/{}/schedule", s.employee), schedule.clone())
+            .await
+            .status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        put(&mut luis, &format!("/api/v1/employees/{marta}/schedule"), schedule).await.status,
+        StatusCode::FORBIDDEN
+    );
+    let block = |employee: Option<&str>| {
+        let mut body = json!({"starts_at": format!("{}T11:00", s.date), "ends_at": format!("{}T11:30", s.date)});
+        match employee {
+            Some(e) => body["employee_id"] = json!(e),
+            None => body["branch_id"] = json!(s.branch),
+        }
+        body
+    };
+    let own_block = luis.post("/api/v1/time-blocks", block(Some(&s.employee))).await;
+    assert_eq!(own_block.status, StatusCode::CREATED);
+    assert_eq!(
+        luis.post("/api/v1/time-blocks", block(Some(&marta))).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(luis.post("/api/v1/time-blocks", block(None)).await.status, StatusCode::FORBIDDEN);
+    let block_id = own_block.body["id"].as_str().expect("id");
+    assert_eq!(
+        luis.send(Method::DELETE, &format!("/api/v1/time-blocks/{block_id}"), None, true)
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+
+    // Los indicadores (con ingresos) siguen reservados al propietario y administradores.
+    let res =
+        luis.get(&format!("/api/v1/dashboard/summary?from_date={0}&to_date={0}", s.date)).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
 }
 
 #[sqlx::test(migrator = "api::db::MIGRATOR")]

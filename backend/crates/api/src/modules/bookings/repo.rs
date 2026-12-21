@@ -188,3 +188,16 @@ pub async fn reschedule(
     .await?;
     Ok(())
 }
+
+/// Empleado de la reserva (para comprobar el alcance de quien la pide).
+pub async fn employee_of(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> sqlx::Result<Option<Uuid>> {
+    sqlx::query_scalar("SELECT employee_id FROM bookings WHERE tenant_id = $1 AND id = $2")
+        .bind(tenant_id)
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+}

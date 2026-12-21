@@ -98,3 +98,16 @@ pub async fn branch_timezone(
         .fetch_optional(conn)
         .await
 }
+
+/// Empleado del bloqueo: `None` si no existe; `Some(None)` si es de toda la sucursal.
+pub async fn employee_of(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+) -> sqlx::Result<Option<Option<Uuid>>> {
+    sqlx::query_scalar("SELECT employee_id FROM time_blocks WHERE tenant_id = $1 AND id = $2")
+        .bind(tenant_id)
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+}

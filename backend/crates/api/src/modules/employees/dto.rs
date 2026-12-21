@@ -10,6 +10,8 @@ use crate::validation::{validate_display_name, validate_email_or_empty};
 pub struct EmployeeResponse {
     pub id: Uuid,
     pub branch_id: Uuid,
+    /// Cuenta de usuario vinculada (si el empleado entra al panel).
+    pub user_id: Option<Uuid>,
     pub display_name: String,
     pub email: Option<String>,
     pub phone: Option<String>,

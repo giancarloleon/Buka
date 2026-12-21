@@ -27,4 +27,6 @@ pub fn router(trust_proxy_headers: bool) -> Router<AppState> {
         .route("/auth/csrf", get(handlers::csrf))
         .route("/auth/logout", post(handlers::logout))
         .route("/auth/me", get(handlers::me))
+        .route("/auth/tenants", get(handlers::tenants))
+        .route("/auth/switch-tenant", post(handlers::switch_tenant))
 }

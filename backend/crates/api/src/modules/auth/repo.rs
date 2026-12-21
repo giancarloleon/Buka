@@ -4,7 +4,7 @@
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::dto::{TenantSummary, UserDto};
+use super::dto::{MembershipSummary, TenantSummary, UserDto};
 use crate::{authz::Role, modules::tenants::domain::BusinessType};
 
 #[derive(sqlx::FromRow)]
@@ -126,8 +126,10 @@ pub async fn find_tenant_summary(
     user_id: Uuid,
 ) -> sqlx::Result<Option<TenantSummary>> {
     sqlx::query_as(
-        "SELECT t.id, t.slug, t.name, m.role
-         FROM tenants t JOIN memberships m ON m.tenant_id = t.id
+        "SELECT t.id, t.slug, t.name, m.role, e.id AS employee_id
+         FROM tenants t
+         JOIN memberships m ON m.tenant_id = t.id
+         LEFT JOIN employees e ON e.tenant_id = t.id AND e.user_id = m.user_id
          WHERE t.id = $1 AND m.user_id = $2",
     )
     .bind(tenant_id)
@@ -198,4 +200,37 @@ pub async fn consume_reset_token(
             .await?;
     }
     Ok(user_id)
+}
+
+pub async fn memberships_of(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+) -> sqlx::Result<Vec<MembershipSummary>> {
+    sqlx::query_as(
+        "SELECT t.id, t.slug, t.name, m.role FROM memberships m JOIN tenants t ON t.id = m.tenant_id
+         WHERE m.user_id = $1 ORDER BY lower(t.name), t.id",
+    )
+    .bind(user_id)
+    .fetch_all(conn)
+    .await
+}
+
+/// Cambia la empresa activa de la sesión, solo si el usuario pertenece a ella.
+pub async fn switch_session_tenant(
+    conn: &mut PgConnection,
+    session_id: Uuid,
+    user_id: Uuid,
+    tenant_id: Uuid,
+) -> sqlx::Result<bool> {
+    let r = sqlx::query(
+        "UPDATE sessions SET tenant_id = $3
+         WHERE id = $1 AND user_id = $2
+           AND EXISTS (SELECT 1 FROM memberships WHERE tenant_id = $3 AND user_id = $2)",
+    )
+    .bind(session_id)
+    .bind(user_id)
+    .bind(tenant_id)
+    .execute(conn)
+    .await?;
+    Ok(r.rows_affected() == 1)
 }

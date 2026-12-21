@@ -44,6 +44,8 @@ pub enum Permission {
     BookingsWrite,
     /// Indicadores del negocio (incluyen ingresos): solo propietario y administradores.
     ReportsRead,
+    /// Invitar y retirar miembros del equipo.
+    MembersManage,
 }
 
 impl Role {
@@ -52,7 +54,9 @@ impl Role {
         use Permission::*;
         match permission {
             TenantRead | CatalogRead | BookingsRead | BookingsWrite => true,
-            TenantUpdate | CatalogWrite | ReportsRead => matches!(self, Role::Owner | Role::Admin),
+            TenantUpdate | CatalogWrite | ReportsRead | MembersManage => {
+                matches!(self, Role::Owner | Role::Admin)
+            }
         }
     }
 }
@@ -63,6 +67,17 @@ pub struct TenantCtx {
     pub tenant_id: Uuid,
     pub user_id: Uuid,
     pub role: Role,
+    /// Ficha de empleado vinculada a la cuenta, si la hay.
+    pub employee_id: Option<Uuid>,
+}
+
+/// Qué reservas puede ver y gestionar el usuario.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BookingScope {
+    /// Todas las de la empresa (propietario y administradores).
+    All,
+    /// Solo las de su ficha de empleado.
+    Employee(Uuid),
 }
 
 impl TenantCtx {
@@ -73,6 +88,22 @@ impl TenantCtx {
             tracing::info!(user_id = %self.user_id, role = ?self.role, ?permission, "permiso denegado");
             Err(AppError::Forbidden)
         }
+    }
+
+    /// Reservas a las que tiene acceso. Un empleado sin ficha vinculada no gestiona ninguna.
+    pub fn booking_scope(&self) -> AppResult<BookingScope> {
+        match self.role {
+            Role::Owner | Role::Admin => Ok(BookingScope::All),
+            Role::Employee => {
+                self.employee_id.map(BookingScope::Employee).ok_or(AppError::Forbidden)
+            }
+        }
+    }
+
+    /// ¿Puede modificar el horario y los bloqueos de este empleado? Propietario y
+    /// administradores, los de cualquiera; un empleado, solo los suyos.
+    pub fn can_manage_employee_agenda(&self, employee_id: Uuid) -> bool {
+        self.role.can(Permission::CatalogWrite) || self.employee_id == Some(employee_id)
     }
 
     /// Abre una transacción con RLS activado para esta empresa.
@@ -90,13 +121,37 @@ impl FromRequestParts<AppState> for TenantCtx {
     ) -> Result<Self, Self::Rejection> {
         let session = AuthSession::from_request_parts(parts, state).await?;
         let (tenant_id, role) = session.tenant.ok_or(AppError::Forbidden)?;
-        Ok(Self { tenant_id, user_id: session.user_id, role })
+        Ok(Self { tenant_id, user_id: session.user_id, role, employee_id: session.employee_id })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ctx(role: Role, employee_id: Option<Uuid>) -> TenantCtx {
+        TenantCtx { tenant_id: Uuid::nil(), user_id: Uuid::nil(), role, employee_id }
+    }
+
+    #[test]
+    fn booking_scope_by_role() {
+        let e = Uuid::now_v7();
+        assert_eq!(ctx(Role::Owner, None).booking_scope().ok(), Some(BookingScope::All));
+        assert_eq!(ctx(Role::Admin, Some(e)).booking_scope().ok(), Some(BookingScope::All));
+        assert_eq!(
+            ctx(Role::Employee, Some(e)).booking_scope().ok(),
+            Some(BookingScope::Employee(e))
+        );
+        assert!(ctx(Role::Employee, None).booking_scope().is_err(), "empleado sin ficha: nada");
+    }
+
+    #[test]
+    fn employees_manage_only_their_own_agenda() {
+        let (mine, other) = (Uuid::now_v7(), Uuid::now_v7());
+        assert!(ctx(Role::Employee, Some(mine)).can_manage_employee_agenda(mine));
+        assert!(!ctx(Role::Employee, Some(mine)).can_manage_employee_agenda(other));
+        assert!(ctx(Role::Admin, None).can_manage_employee_agenda(other));
+    }
 
     #[test]
     fn permission_matrix() {
@@ -106,7 +161,12 @@ mod tests {
             assert!(role.can(Permission::BookingsRead));
             assert!(role.can(Permission::BookingsWrite));
         }
-        for write in [Permission::TenantUpdate, Permission::CatalogWrite, Permission::ReportsRead] {
+        for write in [
+            Permission::TenantUpdate,
+            Permission::CatalogWrite,
+            Permission::ReportsRead,
+            Permission::MembersManage,
+        ] {
             assert!(Role::Owner.can(write));
             assert!(Role::Admin.can(write));
             assert!(!Role::Employee.can(write));

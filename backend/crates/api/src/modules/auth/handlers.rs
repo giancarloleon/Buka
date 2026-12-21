@@ -5,10 +5,10 @@ use axum_extra::extract::cookie::CookieJar;
 
 use super::{
     dto::{
-        CsrfResponse, ForgotPasswordRequest, LoginRequest, MeResponse, MessageResponse,
-        RegisterRequest, ResetPasswordRequest,
+        CsrfResponse, ForgotPasswordRequest, LoginRequest, MeResponse, MembershipSummary,
+        MessageResponse, RegisterRequest, ResetPasswordRequest, SwitchTenantRequest,
     },
-    service,
+    repo, service,
     session::{self, AuthSession, CSRF_COOKIE, SESSION_COOKIE},
 };
 use crate::{error::AppResult, extract::ValidatedJson, state::AppState};
@@ -133,4 +133,33 @@ async fn start_session(
     let me = service::me(&state.db, new.user_id, new.tenant_id).await?;
     let jar = jar.add(session::session_cookie(new.token, state.config.cookie_secure));
     Ok((jar, me))
+}
+
+/// Empresas a las que pertenece el usuario.
+#[utoipa::path(get, path = "/api/v1/auth/tenants", tag = "auth",
+    responses((status = 200, body = [MembershipSummary]), (status = 401)))]
+pub async fn tenants(
+    State(state): State<AppState>,
+    auth: AuthSession,
+) -> AppResult<Json<Vec<MembershipSummary>>> {
+    let mut conn = state.db.acquire().await?;
+    Ok(Json(repo::memberships_of(&mut conn, auth.user_id).await?))
+}
+
+/// Cambia la empresa activa de la sesión.
+#[utoipa::path(post, path = "/api/v1/auth/switch-tenant", tag = "auth", request_body = SwitchTenantRequest,
+    responses((status = 200, body = MeResponse), (status = 401), (status = 404)))]
+pub async fn switch_tenant(
+    State(state): State<AppState>,
+    auth: AuthSession,
+    ValidatedJson(req): ValidatedJson<SwitchTenantRequest>,
+) -> AppResult<Json<MeResponse>> {
+    let mut conn = state.db.acquire().await?;
+    // No pertenecer a la empresa se responde como si no existiera.
+    if !repo::switch_session_tenant(&mut conn, auth.session_id, auth.user_id, req.tenant_id).await?
+    {
+        return Err(crate::error::AppError::NotFound);
+    }
+    drop(conn);
+    Ok(Json(service::me(&state.db, auth.user_id, Some(req.tenant_id)).await?))
 }

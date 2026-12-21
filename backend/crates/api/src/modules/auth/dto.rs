@@ -72,6 +72,8 @@ pub struct TenantSummary {
     pub slug: String,
     pub name: String,
     pub role: Role,
+    /// Ficha de empleado vinculada a la cuenta en esta empresa, si la hay.
+    pub employee_id: Option<Uuid>,
 }
 
 /// Usuario autenticado y su empresa activa.
@@ -94,4 +96,19 @@ pub struct MessageResponse {
 /// Normaliza un email para guardarlo y compararlo (la columna es `citext`).
 pub fn normalize_email(email: &str) -> String {
     email.trim().to_lowercase()
+}
+
+/// Empresa a la que pertenece el usuario (para cambiar de empresa activa).
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct MembershipSummary {
+    pub id: Uuid,
+    pub slug: String,
+    pub name: String,
+    pub role: Role,
+}
+
+#[derive(Debug, Deserialize, Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SwitchTenantRequest {
+    pub tenant_id: Uuid,
 }
