@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (Rust)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: reservapro
+          POSTGRES_PASSWORD: reservapro_ci
+          POSTGRES_DB: reservapro
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U reservapro"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      # sqlx::test crea una base de datos temporal por test a partir de esta URL.
+      DATABASE_URL: postgres://reservapro:reservapro_ci@localhost:5432/reservapro
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - name: Formato
+        run: cargo fmt --all --check
+      - name: Lint
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Tests (unitarios + integración con PostgreSQL)
+        run: cargo test --all-targets --locked
+
+  backend-audit:
+    name: Auditoría de dependencias (Rust)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cargo audit
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit --file backend/Cargo.lock
+
+  frontend:
+    name: Frontend (React + TS)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Tipos + build
+        run: pnpm build
+      - name: Tests
+        run: pnpm test
+      - name: Auditoría de dependencias
+        run: pnpm audit --prod

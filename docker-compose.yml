@@ -1,0 +1,49 @@
+# Entorno de desarrollo local.
+#   docker compose up -d          -> PostgreSQL + Mailpit
+#   docker compose --profile app up -d --build  -> además la API en contenedor
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-reservapro}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-reservapro_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-reservapro}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Captura los correos salientes en local (recuperación de contraseña, etc.).
+  # UI web: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+  api:
+    profiles: ["app"]
+    build:
+      context: ./backend
+    environment:
+      APP_ENV: development
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8080
+      DATABASE_URL: postgres://${POSTGRES_USER:-reservapro}:${POSTGRES_PASSWORD:-reservapro_dev}@db:5432/${POSTGRES_DB:-reservapro}
+      CORS_ALLOWED_ORIGINS: http://localhost:5173
+      RUST_LOG: api=debug,tower_http=info
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
