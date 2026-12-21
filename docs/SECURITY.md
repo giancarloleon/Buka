@@ -18,7 +18,7 @@ protege nada hasta que esté implementado y probado. Esto no es una auditoría: 
 
 **Riesgo residual:** un XSS no puede leer la cookie de sesión, pero sí hacer peticiones mientras la página
 está abierta. La mitigación es no tener XSS: React escapa por defecto, no se usa `dangerouslySetInnerHTML`
-y queda pendiente una CSP estricta en el despliegue.
+y la CSP del despliegue (`script-src 'self'`) impide ejecutar scripts inyectados o de terceros.
 
 ## CSRF
 Double-submit: cookie `rp_csrf` (legible por JS) + cabecera `X-CSRF-Token` en toda mutación de `/api/v1`,
@@ -145,9 +145,31 @@ Test: `summary_permissions_validation_and_isolation`.
   `index.html` declara `referrer=same-origin`, y el log de peticiones registra la ruta sin la query.
 - Auditoría de dependencias en CI (`cargo audit`, `pnpm audit`).
 
+## Despliegue ([ADR 0005](adr/0005-despliegue.md), [DEPLOYMENT](DEPLOYMENT.md))
+- **Cabeceras** en Caddy (`deploy/caddy/`) y en Vercel (`frontend/vercel.json`), las mismas en los dos:
+  - CSP: `default-src 'self'; script-src 'self'` (no hay scripts inline: el del tema es `public/theme-init.js`),
+    `img-src 'self' data:` (QR de la 2FA), `connect-src` solo hacia la API, `object-src 'none'`,
+    `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`.
+  - HSTS (1 año, subdominios), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+    `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy`, `Permissions-Policy` restrictiva; sin `Server`.
+  - **Riesgo residual:** `style-src` admite `'unsafe-inline'` porque Radix y sonner insertan `<style>`. Los
+    estilos inyectados no ejecutan código, pero permiten alterar la apariencia si hubiera una inyección HTML.
+- **HTTPS** siempre (Caddy redirige HTTP y renueva los certificados). Cookies `Secure` obligatorias.
+- **IP del cliente:** Caddy sustituye `X-Forwarded-For` por la IP real; la API toma la última de la lista
+  (`TRUST_PROXY_HEADERS=true`), así que un cliente no puede falsificarla para saltarse el límite por IP.
+- **Contenedores:** sistema de archivos de solo lectura, `cap_drop: ALL` (solo las capacidades que cada uno
+  necesita), `no-new-privileges`, la API como usuario sin privilegios y sin `curl` en la imagen: el
+  healthcheck es el propio binario (`api healthcheck`).
+- **Red:** PostgreSQL no publica puertos y está en una red `internal` sin salida a Internet; solo Caddy
+  expone 80/443. `/health/ready` no es pública.
+- **Secretos** en `deploy/.env` (fuera de git, `chmod 600`); Compose exige los obligatorios al arrancar.
+- **Copias** diarias con `pg_dump`; la CI comprueba en cada push que la última se restaura
+  (`deploy/backup-check.sh`). Copiarlas fuera del servidor es responsabilidad de quien opera.
+
+Tests: job `deploy-smoke` de la CI (`deploy/smoke-test.sh`: HTTPS, CSP, HSTS, nosniff, sin `Server`, caché,
+`/health/ready` oculta) y `healthcheck.rs`.
+
 ## Planificado
-- Content-Security-Policy y cabeceras de seguridad en el reverse proxy. El frontend ya está preparado para
-  `script-src 'self'`: no hay scripts inline (el del tema es `public/theme-init.js`).
 - Rotación de `TOTP_ENCRYPTION_KEY` y, si se pide, 2FA obligatoria por rol o por empresa.
 
 ## Reportar vulnerabilidades

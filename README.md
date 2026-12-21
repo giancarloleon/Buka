@@ -7,8 +7,8 @@ deportivas, restaurantes y otros negocios basados en citas.
 > Estado: panel completo (indicadores, calendario, agenda, clientes, catálogo, horarios, equipo con
 > invitaciones), página pública de reservas (el cliente puede cambiar o cancelar su cita con su enlace),
 > avisos por email, seguridad de la cuenta (verificación y cambio de email, sesiones, verificación en dos
-> pasos), landing y modo oscuro. Próximo: despliegue y
-> post-MVP. Ver [ROADMAP](docs/ROADMAP.md).
+> pasos), landing y modo oscuro, y despliegue con Docker
+> Compose + Caddy (frontend listo para Vercel). Próximo: post-MVP. Ver [ROADMAP](docs/ROADMAP.md).
 
 ## Stack
 
@@ -35,11 +35,12 @@ Guía completa en [DEVELOPMENT.md](docs/DEVELOPMENT.md).
 ```
 backend/    API Rust (workspace Cargo): crates/api, migrations/
 frontend/   SPA React organizada por features
-docs/       Arquitectura, base de datos, API, seguridad, ADRs
+deploy/     Producción: compose.prod.yml, Caddy, copias de seguridad y pruebas del despliegue
+docs/       Arquitectura, base de datos, API, seguridad, despliegue, ADRs
 ```
 
 ## Documentación
 
 [ARCHITECTURE](docs/ARCHITECTURE.md) · [DATABASE](docs/DATABASE.md) · [API](docs/API.md) ·
-[SECURITY](docs/SECURITY.md) · [DEVELOPMENT](docs/DEVELOPMENT.md) · [ROADMAP](docs/ROADMAP.md) ·
+[SECURITY](docs/SECURITY.md) · [DEVELOPMENT](docs/DEVELOPMENT.md) · [DEPLOYMENT](docs/DEPLOYMENT.md) · [ROADMAP](docs/ROADMAP.md) ·
 [CHANGELOG](CHANGELOG.md) · [ADRs](docs/adr/)

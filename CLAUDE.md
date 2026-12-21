@@ -14,6 +14,9 @@ y una SPA React + TypeScript estricto. Fase actual: ver `docs/ROADMAP.md`.
   `pnpm format` antes de cada commit.
 - Migración nueva: `sqlx migrate add -r <nombre> --source backend/migrations` y después `cargo test`.
 - Frontend (`frontend/`): `pnpm dev`, `pnpm test`, `pnpm lint`, `pnpm format`, `pnpm build` (incluye `tsc`).
+- Despliegue (`deploy/`, ver `docs/DEPLOYMENT.md`): `docker compose -f compose.prod.yml up -d --build`,
+  `./smoke-test.sh`, `./backup-check.sh`. Una variable nueva de producción va en `compose.prod.yml` y en
+  `.env.prod.example`; una cabecera de seguridad, en los dos `Caddyfile` y en `frontend/vercel.json`.
 
 ## Reglas no negociables
 - **Tenant:** el `tenant_id` sale siempre del contexto autenticado (`TenantCtx`), nunca del body ni de la query.

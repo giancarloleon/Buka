@@ -4,6 +4,24 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F6.1 Despliegue
+- `deploy/compose.prod.yml`: Caddy, API, PostgreSQL y copias de seguridad en un servidor con Docker. Los
+  contenedores son de solo lectura, sin capacidades extra y con healthchecks; la base de datos va en una red
+  interna sin salida a Internet.
+- Caddy con HTTPS automático y cabeceras de seguridad (CSP estricta, HSTS, `nosniff`, `X-Frame-Options`,
+  `Referrer-Policy`, `Permissions-Policy`), caché inmutable de `/assets` y fallback de la SPA.
+- Dos modos: **A**, todo en un dominio (por defecto); **B**, frontend en Vercel (`frontend/vercel.json`, con las
+  mismas cabeceras) y la API en `api.<dominio>` (`Caddyfile.api-only`).
+- Imagen `web` (`frontend/Dockerfile`: compila la SPA y la sirve con Caddy) y `api healthcheck` (sonda del
+  contenedor sin `curl` en la imagen).
+- Copias periódicas con `pg_dump` y retención (`backup`), `restore.sh` (guarda el estado actual y vuelve a
+  arrancar la API aunque algo falle) y `backup-check.sh` (restaura en una base temporal).
+- CI: el job `deploy-smoke` levanta el Compose de producción y comprueba HTTPS, SPA, API, cabeceras y que la
+  copia se restaura. Workflow `Release`: imágenes `reservapro-api` y `reservapro-web` en GHCR por cada tag `v*`.
+- Guía [DEPLOYMENT](docs/DEPLOYMENT.md) (servidor, DNS, secretos, actualizar, volver atrás, copias, paso a
+  Vercel) y ADR 0005.
+- 201 tests de backend y 129 de frontend.
+
 ### Added — F5.4 Cambio de email y verificación en dos pasos
 - **Verificación en dos pasos (2FA)** opcional para cada usuario, con cualquier app de autenticación (Google
   Authenticator, 1Password, Authy…). Se activa en "Mi cuenta" con la contraseña, un QR y un primer código, y

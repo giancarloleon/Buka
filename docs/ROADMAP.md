@@ -17,8 +17,7 @@
   Pendiente: revisión con lector de pantalla real y en navegadores reales (se hará con las pruebas E2E de la F4).
 - [x] **Fase 4 — Revisión:** tests, lint, auditorías de dependencias, pruebas E2E con Playwright y revisión de
   seguridad.
-  Pendiente: cabeceras de seguridad (CSP) en el reverse proxy al preparar el despliegue; revisión manual con
-  lector de pantalla.
+  Pendiente: revisión manual con lector de pantalla (las cabeceras de seguridad llegaron con la F6.1).
 - [x] **F5.1 Notificaciones:** cola de correos con reintentos, avisos al cliente (confirmación, cambios,
   cancelación y recordatorio configurable) y al equipo (reservas y cancelaciones online).
   Pendiente: SMS/WhatsApp, correos en HTML y preferencias por miembro.
@@ -30,4 +29,8 @@
 - [x] **F5.4 Cambio de email y 2FA:** cambiar el email de la cuenta confirmando el nuevo, y verificación en
   dos pasos opcional (TOTP) con códigos de recuperación.
   Pendiente: rotación de la clave de cifrado y 2FA obligatoria por rol, si se pide.
+- [x] **F6.1 Despliegue:** servidor con Docker Compose y Caddy (HTTPS automático, CSP y demás cabeceras),
+  copias diarias de PostgreSQL con prueba de restauración en la CI, imágenes en GHCR por cada tag `v*` y el
+  frontend listo para Vercel (modo B). Guía en [DEPLOYMENT](DEPLOYMENT.md).
+  Pendiente: monitorización externa y varias réplicas de la API cuando haga falta.
 - [ ] **Post-MVP:** suscripciones y pagos, analítica, verticales (canchas, restaurantes).
