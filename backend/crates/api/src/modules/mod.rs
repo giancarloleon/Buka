@@ -7,6 +7,7 @@ pub mod branches;
 pub mod customers;
 pub mod employees;
 pub mod health;
+pub mod public;
 pub mod services;
 pub mod tenants;
 pub mod time_blocks;

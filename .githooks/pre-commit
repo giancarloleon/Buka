@@ -1,0 +1,19 @@
+#!/bin/sh
+# Comprueba el formato antes de cada commit (lo mismo que exige el CI).
+# Activar una vez por clon:  git config core.hooksPath .githooks
+set -e
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+
+if echo "$staged" | grep -q '^backend/.*\.rs$'; then
+  (cd backend && cargo fmt --all -- --check) || {
+    echo "✗ Formato de Rust incorrecto. Ejecuta: (cd backend && cargo fmt --all)" >&2
+    exit 1
+  }
+fi
+
+if echo "$staged" | grep -q '^frontend/'; then
+  (cd frontend && pnpm -s format:check) || {
+    echo "✗ Formato del frontend incorrecto. Ejecuta: (cd frontend && pnpm format)" >&2
+    exit 1
+  }
+fi

@@ -8,6 +8,7 @@ pub mod error;
 pub mod extract;
 pub mod mail;
 pub mod modules;
+pub mod rate_limit;
 pub mod serde_time;
 pub mod state;
 pub mod telemetry;

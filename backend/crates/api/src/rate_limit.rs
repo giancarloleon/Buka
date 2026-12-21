@@ -1,7 +1,9 @@
-//! Límite de peticiones por IP para los endpoints sensibles a fuerza bruta
-//! (login, registro, recuperación de contraseña).
+//! Límite de peticiones por IP. Cada grupo de rutas tiene su propio contador y cuota.
 
-use std::net::{IpAddr, SocketAddr};
+use std::{
+    net::{IpAddr, SocketAddr},
+    time::Duration,
+};
 
 use axum::{Router, extract::ConnectInfo, http::Request, response::IntoResponse};
 use tower_governor::{
@@ -10,9 +12,19 @@ use tower_governor::{
 
 use crate::{error::AppError, state::AppState};
 
-/// Ráfaga de 10 peticiones; se recupera una cada 6 s (≈10 por minuto y por IP).
-const BURST: u32 = 10;
-const REPLENISH_SECS: u64 = 6;
+/// Cuota por IP: `burst` peticiones seguidas; se recupera una cada `replenish`.
+#[derive(Clone, Copy, Debug)]
+pub struct Quota {
+    pub burst: u32,
+    pub replenish: Duration,
+}
+
+/// Login, registro y recuperación de contraseña (fuerza bruta): 10 seguidas, ≈10/min.
+pub const AUTH: Quota = Quota { burst: 10, replenish: Duration::from_secs(6) };
+/// Crear o cancelar reservas desde la página pública: 5 seguidas, ≈5/min.
+pub const PUBLIC_WRITE: Quota = Quota { burst: 5, replenish: Duration::from_secs(12) };
+/// Consultar la página pública y sus horas libres (navegar por días): 60 seguidas, ≈2/s.
+pub const PUBLIC_READ: Quota = Quota { burst: 60, replenish: Duration::from_millis(500) };
 
 /// Obtiene la IP del cliente. Solo lee `X-Forwarded-For` si se configura
 /// `TRUST_PROXY_HEADERS=true`; si no, cualquiera podría falsificarla.
@@ -45,13 +57,17 @@ impl KeyExtractor for ClientIp {
     }
 }
 
-/// Aplica el límite a todas las rutas de `router`. Cada llamada crea su propio
+/// Aplica la cuota a todas las rutas de `router`. Cada llamada crea su propio
 /// contador, independiente del de otros routers.
-pub fn apply(router: Router<AppState>, trust_proxy_headers: bool) -> Router<AppState> {
-    #[allow(clippy::expect_used)] // Valores constantes y > 0: no puede fallar.
+pub fn apply(
+    router: Router<AppState>,
+    trust_proxy_headers: bool,
+    quota: Quota,
+) -> Router<AppState> {
+    #[allow(clippy::expect_used)] // Cuotas constantes y > 0: no puede fallar.
     let config = GovernorConfigBuilder::default()
-        .per_second(REPLENISH_SECS)
-        .burst_size(BURST)
+        .period(quota.replenish)
+        .burst_size(quota.burst)
         .key_extractor(ClientIp { trust_proxy_headers })
         .finish()
         .expect("configuración de rate limiting válida");

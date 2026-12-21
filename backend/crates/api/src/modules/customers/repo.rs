@@ -88,3 +88,27 @@ pub async fn update(
     .await?;
     Ok(r.rows_affected() == 1)
 }
+
+/// Cliente con el mismo email **y** teléfono (ambos obligatorios para coincidir).
+/// Lo usa la página pública para no duplicar fichas sin permitir que alguien
+/// añada reservas a la ficha de otro conociendo solo uno de los dos datos.
+pub async fn find_by_contact(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    req: &CreateCustomerRequest,
+) -> sqlx::Result<Option<Uuid>> {
+    let email = req.email.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let phone = req.phone.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let (Some(email), Some(phone)) = (email, phone) else {
+        return Ok(None);
+    };
+    sqlx::query_scalar(
+        "SELECT id FROM customers WHERE tenant_id = $1 AND email = $2 AND phone = $3
+         ORDER BY created_at LIMIT 1",
+    )
+    .bind(tenant_id)
+    .bind(email)
+    .bind(phone)
+    .fetch_optional(conn)
+    .await
+}

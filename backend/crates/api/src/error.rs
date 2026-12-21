@@ -130,21 +130,37 @@ impl IntoResponse for AppError {
 }
 
 /// Convierte los errores de `validator` en la lista de campos de la respuesta.
+/// Los campos anidados se nombran con su ruta: `customer.phone`, `items[2].name`.
 impl From<validator::ValidationErrors> for AppError {
     fn from(errors: validator::ValidationErrors) -> Self {
-        let mut fields: Vec<FieldError> = errors
-            .field_errors()
-            .into_iter()
-            .flat_map(|(field, errs)| {
-                errs.iter().map(move |e| FieldError {
-                    field: field.to_string(),
-                    message: e.message.as_deref().unwrap_or("Valor no válido").to_string(),
-                })
-            })
-            .collect();
+        let mut fields = Vec::new();
+        flatten_validation(&errors, "", &mut fields);
         // Orden estable para respuestas deterministas.
         fields.sort_by(|a, b| a.field.cmp(&b.field));
         Self::Validation(fields)
+    }
+}
+
+fn flatten_validation(
+    errors: &validator::ValidationErrors,
+    prefix: &str,
+    out: &mut Vec<FieldError>,
+) {
+    use validator::ValidationErrorsKind;
+    for (name, kind) in errors.errors() {
+        let path = if prefix.is_empty() { name.to_string() } else { format!("{prefix}.{name}") };
+        match kind {
+            ValidationErrorsKind::Field(errs) => out.extend(errs.iter().map(|e| FieldError {
+                field: path.clone(),
+                message: e.message.as_deref().unwrap_or("Valor no válido").to_string(),
+            })),
+            ValidationErrorsKind::Struct(nested) => flatten_validation(nested, &path, out),
+            ValidationErrorsKind::List(items) => {
+                for (index, nested) in items {
+                    flatten_validation(nested, &format!("{path}[{index}]"), out);
+                }
+            }
+        }
     }
 }
 
@@ -215,6 +231,29 @@ mod tests {
         let (status, body) = body_json(err).await;
         assert_eq!(status, StatusCode::CONFLICT);
         assert_eq!(body["error"]["fields"][0]["field"], "email");
+    }
+
+    #[test]
+    fn nested_validation_errors_use_dotted_paths() {
+        use validator::Validate;
+        #[derive(Validate)]
+        struct Inner {
+            #[validate(length(min = 2, message = "corto"))]
+            name: String,
+        }
+        #[derive(Validate)]
+        struct Outer {
+            #[validate(nested)]
+            customer: Inner,
+            #[validate(range(min = 1, message = "mínimo 1"))]
+            qty: i32,
+        }
+        let errs = Outer { customer: Inner { name: "a".into() }, qty: 0 }.validate().unwrap_err();
+        let AppError::Validation(fields) = AppError::from(errs) else {
+            panic!("esperaba Validation")
+        };
+        let names: Vec<_> = fields.iter().map(|f| f.field.as_str()).collect();
+        assert_eq!(names, ["customer.name", "qty"]);
     }
 
     #[tokio::test]

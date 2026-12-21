@@ -14,12 +14,13 @@ use super::{
     dto::{CreateBookingRequest, RescheduleRequest, StatusRequest},
     repo::{self, NewBooking},
 };
+use crate::modules::customers::dto::CreateCustomerRequest;
 use crate::{
     authz::TenantCtx,
     error::{AppError, AppResult, FieldError, is_exclusion_violation},
     modules::{
         availability::{
-            domain::{Unavailable, check_start},
+            domain::{Unavailable, available_starts, check_start},
             service::{DayContext, load_day},
         },
         customers::repo as customers_repo,
@@ -50,10 +51,20 @@ struct Placement {
     starts_at: DateTime<Utc>,
 }
 
-/// Busca un empleado libre a la hora local indicada. Con `employee_id`, solo él.
-/// El personal no está sujeto a la antelación ni a la rejilla (atiende sin cita),
-/// pero sí al horario, los bloqueos y las demás reservas.
-fn place(day: &DayContext, local: NaiveDateTime) -> AppResult<Placement> {
+/// Quién reserva. Cambia las reglas de colocación.
+#[derive(Clone, Copy)]
+pub enum Channel {
+    /// Personal en el panel: puede reservar fuera de la rejilla y sin antelación
+    /// mínima (atiende sin cita), pero respetando horario, bloqueos y reservas.
+    Staff { user_id: Uuid },
+    /// Cliente en la página pública: solo horas ofrecidas (rejilla), dentro de
+    /// la antelación mínima y máxima.
+    Public { now: DateTime<Utc> },
+}
+
+/// Busca un empleado libre a la hora local indicada. Con `employee_id` en la
+/// carga del día, solo él.
+fn place(day: &DayContext, local: NaiveDateTime, channel: Channel) -> AppResult<Placement> {
     if day.employees.is_empty() {
         return Err(field("employee_id", "Ningún empleado activo realiza este servicio"));
     }
@@ -64,7 +75,23 @@ fn place(day: &DayContext, local: NaiveDateTime) -> AppResult<Placement> {
         else {
             return Err(field("starts_at", "Esa hora no existe ese día (cambio de hora)"));
         };
-        match check_start(&day.request(employee, DateTime::<Utc>::MIN_UTC), starts_at) {
+        let result = match channel {
+            Channel::Staff { .. } => {
+                check_start(&day.request(employee, DateTime::<Utc>::MIN_UTC), starts_at)
+            }
+            Channel::Public { now } => {
+                let req = day.request(employee, day.earliest_for_customers(now));
+                if !day.within_booking_window(employee.tz, now) {
+                    Err(Unavailable::TooSoon)
+                } else if available_starts(&req).contains(&starts_at) {
+                    Ok(())
+                } else {
+                    // Para el mensaje: ¿ocupada, fuera de plazo o no ofrecida?
+                    check_start(&req, starts_at).and(Err(Unavailable::OutsideHours))
+                }
+            }
+        };
+        match result {
             Ok(()) => {
                 return Ok(Placement {
                     employee_id: employee.id,
@@ -75,48 +102,77 @@ fn place(day: &DayContext, local: NaiveDateTime) -> AppResult<Placement> {
             Err(reason) => last_reason = reason,
         }
     }
-    Err(match last_reason {
-        Unavailable::Conflict => slot_taken(),
-        Unavailable::OutsideHours | Unavailable::TooSoon => {
+    Err(match (last_reason, channel) {
+        (Unavailable::Conflict, _) => slot_taken(),
+        (Unavailable::TooSoon, Channel::Public { .. }) => {
+            field("starts_at", "Esa hora ya no se puede reservar online; elige otra")
+        }
+        (_, Channel::Public { .. }) => field("starts_at", "Elige una de las horas disponibles"),
+        (_, Channel::Staff { .. }) => {
             field("starts_at", "Fuera del horario o no cabe antes del cierre")
         }
     })
 }
 
-pub async fn create(
-    conn: &mut PgConnection,
-    ctx: &TenantCtx,
-    req: CreateBookingRequest,
-) -> AppResult<Uuid> {
-    let tenant_id = ctx.tenant_id;
+/// Cliente de la reserva.
+pub enum CustomerRef<'a> {
+    /// Cliente existente de la empresa (panel).
+    Existing(Uuid),
+    /// Cliente nuevo (panel).
+    New(&'a CreateCustomerRequest),
+    /// Cliente desde la página pública: se reutiliza su ficha solo si coinciden
+    /// email **y** teléfono; si no, se crea una nueva. Así nadie puede añadir
+    /// reservas a la ficha de otro conociendo solo su email.
+    Public(&'a CreateCustomerRequest),
+}
 
-    // Cliente: existente (de esta empresa) o nuevo.
-    let customer_id = match (req.customer_id, &req.customer) {
-        (Some(id), None) => {
+pub struct NewBookingInput<'a> {
+    pub service_id: Uuid,
+    pub employee_id: Option<Uuid>,
+    pub customer: CustomerRef<'a>,
+    pub starts_at: NaiveDateTime,
+    pub notes: Option<&'a str>,
+    pub channel: Channel,
+    pub public_token_hash: Option<&'a [u8]>,
+}
+
+pub async fn create_booking(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    input: NewBookingInput<'_>,
+) -> AppResult<Uuid> {
+    let customer_id = match input.customer {
+        CustomerRef::Existing(id) => {
             ensure_owned(conn, tenant_id, OwnedTable::Customers, &mut vec![id], "customer_id")
                 .await?;
             id
         }
-        (None, Some(new)) => customers_repo::insert(conn, tenant_id, new).await?,
-        _ => {
-            return Err(field(
-                "customer_id",
-                "Indica un cliente existente o los datos de uno nuevo",
-            ));
+        CustomerRef::New(new) => customers_repo::insert(conn, tenant_id, new).await?,
+        CustomerRef::Public(new) => {
+            match customers_repo::find_by_contact(conn, tenant_id, new).await? {
+                Some(id) => id,
+                None => customers_repo::insert(conn, tenant_id, new).await?,
+            }
         }
     };
-    if let Some(employee_id) = req.employee_id {
+    if let Some(employee_id) = input.employee_id {
         ensure_owned(conn, tenant_id, OwnedTable::Employees, &mut vec![employee_id], "employee_id")
             .await?;
     }
 
-    let day =
-        load_day(conn, tenant_id, req.service_id, req.starts_at.date(), req.employee_id, None)
-            .await?;
+    let day = load_day(
+        conn,
+        tenant_id,
+        input.service_id,
+        input.starts_at.date(),
+        input.employee_id,
+        None,
+    )
+    .await?;
     if !day.service.is_active {
         return Err(field("service_id", "El servicio no está disponible"));
     }
-    let placement = place(&day, req.starts_at)?;
+    let placement = place(&day, input.starts_at, input.channel)?;
     let ends_at = placement.starts_at + day.service.duration();
 
     repo::insert(
@@ -125,7 +181,7 @@ pub async fn create(
         NewBooking {
             branch_id: placement.branch_id,
             employee_id: placement.employee_id,
-            service_id: req.service_id,
+            service_id: input.service_id,
             customer_id,
             starts_at: placement.starts_at,
             ends_at,
@@ -133,12 +189,48 @@ pub async fn create(
             status: BookingStatus::initial(day.settings.require_booking_approval),
             price_cents: day.service.price_cents,
             currency: &day.settings.currency,
-            notes: req.notes.as_deref(),
-            created_by: ctx.user_id,
+            notes: input.notes,
+            created_by: match input.channel {
+                Channel::Staff { user_id } => Some(user_id),
+                Channel::Public { .. } => None,
+            },
+            public_token_hash: input.public_token_hash,
         },
     )
     .await
     .map_err(map_overlap)
+}
+
+/// Reserva desde el panel.
+pub async fn create(
+    conn: &mut PgConnection,
+    ctx: &TenantCtx,
+    req: CreateBookingRequest,
+) -> AppResult<Uuid> {
+    let customer = match (req.customer_id, &req.customer) {
+        (Some(id), None) => CustomerRef::Existing(id),
+        (None, Some(new)) => CustomerRef::New(new),
+        _ => {
+            return Err(field(
+                "customer_id",
+                "Indica un cliente existente o los datos de uno nuevo",
+            ));
+        }
+    };
+    create_booking(
+        conn,
+        ctx.tenant_id,
+        NewBookingInput {
+            service_id: req.service_id,
+            employee_id: req.employee_id,
+            customer,
+            starts_at: req.starts_at,
+            notes: req.notes.as_deref(),
+            channel: Channel::Staff { user_id: ctx.user_id },
+            public_token_hash: None,
+        },
+    )
+    .await
 }
 
 pub async fn reschedule(
@@ -169,7 +261,7 @@ pub async fn reschedule(
         Some(id),
     )
     .await?;
-    let placement = place(&day, req.starts_at)?;
+    let placement = place(&day, req.starts_at, Channel::Staff { user_id: ctx.user_id })?;
     repo::reschedule(
         conn,
         tenant_id,
@@ -190,11 +282,24 @@ pub async fn change_status(
     now: DateTime<Utc>,
 ) -> AppResult<()> {
     let current = repo::lock(conn, ctx.tenant_id, id).await?.ok_or(AppError::NotFound)?;
+    apply_status(conn, ctx.tenant_id, id, current, req, now).await
+}
+
+/// Aplica una transición de estado a una reserva ya bloqueada (`repo::lock`),
+/// validándola con las reglas de `domain`. Repetir el estado actual no hace nada.
+pub async fn apply_status(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    current: repo::Current,
+    req: StatusRequest,
+    now: DateTime<Utc>,
+) -> AppResult<()> {
     if current.status == req.status {
-        return Ok(()); // idempotente
+        return Ok(());
     }
     check_transition(current.status, req.status, current.starts_at, now)
         .map_err(|e| AppError::Conflict { message: e.message(), field: Some("status") })?;
-    repo::set_status(conn, ctx.tenant_id, id, req.status, req.reason.as_deref()).await?;
+    repo::set_status(conn, tenant_id, id, req.status, req.reason.as_deref()).await?;
     Ok(())
 }

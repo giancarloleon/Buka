@@ -4,7 +4,6 @@ pub mod csrf;
 pub mod dto;
 pub mod handlers;
 pub mod password;
-pub mod rate_limit;
 pub mod repo;
 pub mod service;
 pub mod session;
@@ -14,7 +13,7 @@ use axum::{
     routing::{get, post},
 };
 
-use crate::state::AppState;
+use crate::{rate_limit, state::AppState};
 
 pub fn router(trust_proxy_headers: bool) -> Router<AppState> {
     // Endpoints expuestos a fuerza bruta: comparten un límite por IP.
@@ -24,7 +23,7 @@ pub fn router(trust_proxy_headers: bool) -> Router<AppState> {
         .route("/auth/password/forgot", post(handlers::forgot_password))
         .route("/auth/password/reset", post(handlers::reset_password));
 
-    rate_limit::apply(limited, trust_proxy_headers)
+    rate_limit::apply(limited, trust_proxy_headers, rate_limit::AUTH)
         .route("/auth/csrf", get(handlers::csrf))
         .route("/auth/logout", post(handlers::logout))
         .route("/auth/me", get(handlers::me))
