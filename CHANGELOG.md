@@ -9,7 +9,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   válido 7 días, vínculo opcional a una ficha de empleado y anulación.
 - Página para aceptar: crea la cuenta o entra con la existente (con su contraseña) y une al negocio.
 - Equipo: miembros con rol y ficha, retirar miembros; cambio de empresa activa en la cabecera.
-- 152 tests de backend y 97 de frontend.
+- 145 tests de backend y 97 de frontend.
 
 ### Changed
 - **Un empleado solo gestiona su propia agenda:** sus reservas, su horario y sus bloqueos. Antes
