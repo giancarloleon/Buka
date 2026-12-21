@@ -23,6 +23,12 @@ pub struct TenantResponse {
     pub max_advance_days: i32,
     /// Si es `true`, las reservas nuevas quedan pendientes hasta confirmarlas.
     pub require_booking_approval: bool,
+    /// Enviar al cliente un recordatorio antes de la cita.
+    pub reminders_enabled: bool,
+    /// Cuántas horas antes se envía el recordatorio.
+    pub reminder_hours_before: i32,
+    /// Avisar al equipo de las reservas y cancelaciones de la página pública.
+    pub notify_team: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -44,6 +50,10 @@ pub struct UpdateTenantRequest {
     #[validate(range(min = 1, max = 365, message = "Entre 1 y 365 días"))]
     pub max_advance_days: Option<i32>,
     pub require_booking_approval: Option<bool>,
+    pub reminders_enabled: Option<bool>,
+    #[validate(range(min = 1, max = 72, message = "Entre 1 y 72 horas"))]
+    pub reminder_hours_before: Option<i32>,
+    pub notify_team: Option<bool>,
 }
 
 /// Intervalos permitidos (deben coincidir con el CHECK de la base de datos).

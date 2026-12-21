@@ -8,6 +8,7 @@ pub mod customers;
 pub mod dashboard;
 pub mod employees;
 pub mod health;
+pub mod notifications;
 pub mod public;
 pub mod services;
 pub mod team;

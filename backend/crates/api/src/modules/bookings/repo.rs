@@ -79,8 +79,6 @@ pub struct NewBooking<'a> {
     pub notes: Option<&'a str>,
     /// Usuario del panel que la crea; `None` si la hizo el cliente en la página pública.
     pub created_by: Option<Uuid>,
-    /// Hash del token de "gestionar mi reserva" (solo reservas públicas).
-    pub public_token_hash: Option<&'a [u8]>,
 }
 
 pub async fn insert(
@@ -90,9 +88,8 @@ pub async fn insert(
 ) -> sqlx::Result<Uuid> {
     sqlx::query_scalar(
         "INSERT INTO bookings (tenant_id, branch_id, employee_id, service_id, customer_id, starts_at, ends_at,
-                               occupied_until, status, price_cents, currency, notes, created_by,
-                               public_token_hash)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF(btrim($12), ''), $13, $14)
+                               occupied_until, status, price_cents, currency, notes, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF(btrim($12), ''), $13)
          RETURNING id",
     )
     .bind(tenant_id)
@@ -108,7 +105,6 @@ pub async fn insert(
     .bind(b.currency)
     .bind(b.notes)
     .bind(b.created_by)
-    .bind(b.public_token_hash)
     .fetch_one(conn)
     .await
 }

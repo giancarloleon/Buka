@@ -21,9 +21,8 @@ use crate::{
     db,
     error::{AppError, AppResult},
     extract::{ApiQuery, ValidatedJson},
-    mail::Email,
     modules::{
-        auth::session::{hash_token, new_token},
+        auth::session::hash_token,
         availability::{
             dto::{AvailabilityQuery, AvailabilityResponse},
             service as availability,
@@ -35,6 +34,7 @@ use crate::{
             service::{Channel, CustomerRef, NewBookingInput, apply_status, create_booking},
         },
         customers::dto::CreateCustomerRequest,
+        notifications::{Actor, new_booking_link},
     },
     state::AppState,
 };
@@ -104,7 +104,6 @@ pub async fn create_booking_public(
     ValidatedJson(req): ValidatedJson<PublicBookingRequest>,
 ) -> AppResult<(StatusCode, Json<PublicBookingCreated>)> {
     let (tenant_id, mut tx) = tenant_tx(&s, &slug).await?;
-    let (token, token_hash) = new_token()?;
     let email = req
         .customer
         .email
@@ -114,7 +113,7 @@ pub async fn create_booking_public(
         .map(str::to_lowercase);
     let customer = CreateCustomerRequest {
         full_name: req.customer.full_name.clone(),
-        email: email.clone(),
+        email,
         phone: Some(req.customer.phone.clone()),
         notes: None,
     };
@@ -129,52 +128,15 @@ pub async fn create_booking_public(
             starts_at: req.starts_at,
             notes: req.notes.as_deref(),
             channel: Channel::Public { now: Utc::now() },
-            public_token_hash: Some(&token_hash),
         },
     )
     .await?;
+    // Enlace para la pantalla de confirmación; el correo (en cola) lleva el suyo.
+    let token = new_booking_link(&mut tx, tenant_id, id).await?;
     let booking = repo::view(&mut tx, tenant_id, id).await?.ok_or(AppError::NotFound)?;
     tx.commit().await?;
     tracing::info!(booking_id = %id, %tenant_id, "reserva creada desde la página pública");
-
-    if let Some(to) = email {
-        s.mailer.send_in_background(confirmation_email(&s, &slug, &booking, &token, to));
-    }
     Ok((StatusCode::CREATED, Json(PublicBookingCreated { booking, manage_token: token })))
-}
-
-fn confirmation_email(
-    s: &AppState,
-    slug: &str,
-    b: &PublicBookingView,
-    token: &str,
-    to: String,
-) -> Email {
-    let local = b
-        .timezone
-        .parse::<chrono_tz::Tz>()
-        .map(|tz| b.starts_at.with_timezone(&tz).format("%d/%m/%Y a las %H:%M").to_string())
-        .unwrap_or_else(|_| b.starts_at.to_rfc3339());
-    let status = if b.status == BookingStatus::Pending {
-        "Tu solicitud está pendiente: el negocio la confirmará en breve."
-    } else {
-        "Tu reserva está confirmada."
-    };
-    Email {
-        to,
-        subject: format!("Reserva en {}: {}", b.business_name, local),
-        text: format!(
-            "Hola {name},\n\n{status}\n\n{service} con {employee}\n{local}\n\n\
-             Para ver o cancelar tu reserva:\n{url}/b/{slug}/reserva/{id}?token={token}\n\n\
-             {business}",
-            name = b.customer_name,
-            service = b.service_name,
-            employee = b.employee_name,
-            url = s.config.app_public_url,
-            id = b.id,
-            business = b.business_name,
-        ),
-    }
 }
 
 #[utoipa::path(get, path = "/api/v1/public/{slug}/bookings/{id}", tag = "public", params(ManageQuery),
@@ -223,6 +185,7 @@ pub async fn cancel_booking(
             reason: Some("Cancelada por el cliente".into()),
         },
         Utc::now(),
+        Actor::Customer,
     )
     .await?;
     let booking = repo::view(&mut tx, tenant_id, id).await?.ok_or(AppError::NotFound)?;

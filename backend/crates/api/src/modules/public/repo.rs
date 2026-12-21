@@ -85,14 +85,17 @@ pub async fn view(
     sqlx::query_as(VIEW).bind(tenant_id).bind(id).fetch_optional(conn).await
 }
 
-/// La reserva solo se muestra con su token. Token incorrecto = "no existe".
+/// La reserva solo se muestra con uno de sus tokens. Token incorrecto = "no existe".
 pub async fn view_with_token(
     conn: &mut PgConnection,
     tenant_id: Uuid,
     id: Uuid,
     token_hash: &[u8],
 ) -> sqlx::Result<Option<PublicBookingView>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!("{VIEW} AND b.public_token_hash = $3")))
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{VIEW} AND EXISTS (SELECT 1 FROM booking_links l
+                            WHERE l.token_hash = $3 AND l.tenant_id = b.tenant_id AND l.booking_id = b.id)"
+    )))
         .bind(tenant_id)
         .bind(id)
         .bind(token_hash)

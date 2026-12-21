@@ -12,6 +12,7 @@ use api::{
     app,
     config::Config,
     mail::{Email, Mailer, MemoryOutbox},
+    modules::notifications::worker::{self, TickReport},
     state::AppState,
 };
 use axum::{
@@ -40,13 +41,32 @@ pub struct TestApp {
     pub router: Router,
     pub pool: PgPool,
     pub outbox: MemoryOutbox,
+    state: AppState,
 }
 
 impl TestApp {
     pub fn new(pool: PgPool) -> Self {
         let (mailer, outbox) = Mailer::memory();
+        Self::with_mailer(pool, mailer, outbox)
+    }
+
+    pub fn with_mailer(pool: PgPool, mailer: Mailer, outbox: MemoryOutbox) -> Self {
         let state = AppState { db: pool.clone(), config: Arc::new(test_config()), mailer };
-        Self { router: app::build(state), pool, outbox }
+        Self { router: app::build(state.clone()), pool, outbox, state }
+    }
+
+    /// Ejecuta un ciclo del proceso de notificaciones (en producción corre solo).
+    pub async fn deliver(&self) -> TickReport {
+        worker::tick(&self.state.db, &self.state.mailer, &self.state.config.app_public_url)
+            .await
+            .expect("ciclo de notificaciones")
+    }
+
+    /// Entrega la cola y devuelve los correos enviados en ese ciclo.
+    pub async fn deliver_emails(&self) -> Vec<Email> {
+        let before = self.sent_emails();
+        self.deliver().await;
+        self.outbox.lock().expect("outbox")[before..].to_vec()
     }
 
     pub fn client(&self) -> Client<'_> {

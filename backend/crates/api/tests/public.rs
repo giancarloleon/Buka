@@ -205,11 +205,18 @@ async fn customer_books_an_offered_slot(pool: PgPool) {
             .expect("row");
     assert!(created_by.is_none());
 
-    // Email de confirmación con el enlace de gestión.
-    let email = app.wait_for_email().await;
-    assert_eq!(email.to, "carlos@example.com");
-    assert!(email.text.contains(&format!("http://app.test/b/centro/reserva/{id}?token={token}")));
+    // Email de confirmación (vía la cola) con su propio enlace de gestión.
+    let emails = app.deliver_emails().await;
+    let email = emails.iter().find(|e| e.to == "carlos@example.com").expect("correo al cliente");
     assert!(email.text.contains("confirmada"));
+    let prefix = format!("http://app.test/b/centro/reserva/{id}?token=");
+    let link_token = email.text.split(&prefix).nth(1).expect("enlace").split_whitespace().next();
+    let link_token = link_token.expect("token del enlace");
+    assert_ne!(link_token, token, "cada correo lleva su propio enlace");
+    for t in [token.as_str(), link_token] {
+        let view = visitor.get(&format!("/api/v1/public/centro/bookings/{id}?token={t}")).await;
+        assert_eq!(view.status, StatusCode::OK, "ambos enlaces valen");
+    }
 
     // La misma hora ya no está libre.
     let res = public_book(&mut app.client(), &s, &slot, customer("+51 900", "")).await;
@@ -303,7 +310,9 @@ async fn approval_mode_creates_pending_requests(pool: PgPool) {
     )
     .await;
     assert_eq!(res.body["status"], "pending");
-    assert!(app.wait_for_email().await.text.contains("pendiente"));
+    let emails = app.deliver_emails().await;
+    let to_customer = emails.iter().find(|e| e.to == "c@example.com").expect("correo al cliente");
+    assert!(to_customer.text.contains("pendiente"));
 }
 
 // --- Gestionar la reserva -------------------------------------------------------

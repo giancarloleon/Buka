@@ -1,7 +1,8 @@
 //! Envío de correo electrónico.
 //!
 //! `Smtp` se usa en desarrollo (Mailpit) y producción (proveedor SMTP).
-//! `Memory` guarda los mensajes en memoria para que los tests los inspeccionen.
+//! `Memory` guarda los mensajes en memoria para que los tests los inspeccionen;
+//! `Unavailable` falla siempre (tests de reintentos).
 
 use std::sync::{Arc, Mutex};
 
@@ -28,6 +29,8 @@ pub enum MailError {
     Message(#[from] lettre::error::Error),
     #[error("error SMTP: {0}")]
     Smtp(#[from] lettre::transport::smtp::Error),
+    #[error("servidor de correo no disponible")]
+    Unavailable,
 }
 
 pub type MemoryOutbox = Arc<Mutex<Vec<Email>>>;
@@ -35,8 +38,13 @@ pub type MemoryOutbox = Arc<Mutex<Vec<Email>>>;
 #[derive(Clone)]
 pub enum Mailer {
     // En `Arc`: el transporte es grande y el enum se clona en cada envío.
-    Smtp { transport: Arc<AsyncSmtpTransport<Tokio1Executor>>, from: Mailbox },
+    Smtp {
+        transport: Arc<AsyncSmtpTransport<Tokio1Executor>>,
+        from: Mailbox,
+    },
     Memory(MemoryOutbox),
+    /// Simula un servidor de correo caído.
+    Unavailable,
 }
 
 impl Mailer {
@@ -80,6 +88,7 @@ impl Mailer {
                     out.push(email);
                 }
             }
+            Self::Unavailable => return Err(MailError::Unavailable),
         }
         Ok(())
     }

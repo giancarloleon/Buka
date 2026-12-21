@@ -1,6 +1,8 @@
 use std::{net::SocketAddr, sync::Arc};
 
-use api::{app, config::Config, db, mail::Mailer, state::AppState, telemetry};
+use api::{
+    app, config::Config, db, mail::Mailer, modules::notifications, state::AppState, telemetry,
+};
 use tokio::net::TcpListener;
 
 #[tokio::main]
@@ -28,6 +30,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let mailer = Mailer::smtp(&config.smtp)?;
     let state = AppState { db: pool, config: Arc::new(config), mailer };
+    // Recordatorios y cola de correos de las reservas. Si el proceso se detiene a
+    // mitad de un envío, la cola lo reintenta al volver: no hace falta esperarlo.
+    tokio::spawn(notifications::worker::run(state.clone()));
     let addr = state.config.bind_addr;
     let router = app::build(state);
 

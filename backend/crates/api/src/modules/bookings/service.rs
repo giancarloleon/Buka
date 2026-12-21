@@ -25,6 +25,7 @@ use crate::{
         },
         customers::repo as customers_repo,
         employees::{handlers::ensure_owned, repo::OwnedTable},
+        notifications::{self, Actor},
     },
 };
 
@@ -146,7 +147,6 @@ pub struct NewBookingInput<'a> {
     pub starts_at: NaiveDateTime,
     pub notes: Option<&'a str>,
     pub channel: Channel,
-    pub public_token_hash: Option<&'a [u8]>,
 }
 
 pub async fn create_booking(
@@ -188,7 +188,7 @@ pub async fn create_booking(
     let placement = place(&day, input.starts_at, input.channel)?;
     let ends_at = placement.starts_at + day.service.duration();
 
-    repo::insert(
+    let id = repo::insert(
         conn,
         tenant_id,
         NewBooking {
@@ -207,11 +207,16 @@ pub async fn create_booking(
                 Channel::Staff { user_id } => Some(user_id),
                 Channel::Public { .. } => None,
             },
-            public_token_hash: input.public_token_hash,
         },
     )
     .await
-    .map_err(map_overlap)
+    .map_err(map_overlap)?;
+    let actor = match input.channel {
+        Channel::Staff { .. } => Actor::Staff,
+        Channel::Public { .. } => Actor::Customer,
+    };
+    notifications::booking_created(conn, tenant_id, id, actor).await?;
+    Ok(id)
 }
 
 /// Reserva desde el panel.
@@ -240,7 +245,6 @@ pub async fn create(
             starts_at: req.starts_at,
             notes: req.notes.as_deref(),
             channel: Channel::Staff { user_id: ctx.user_id },
-            public_token_hash: None,
         },
     )
     .await
@@ -284,7 +288,11 @@ pub async fn reschedule(
         placement.starts_at,
     )
     .await
-    .map_err(map_overlap)
+    .map_err(map_overlap)?;
+    if placement.starts_at != current.starts_at {
+        notifications::booking_rescheduled(conn, tenant_id, id).await?;
+    }
+    Ok(())
 }
 
 pub async fn change_status(
@@ -295,11 +303,12 @@ pub async fn change_status(
     now: DateTime<Utc>,
 ) -> AppResult<()> {
     let current = repo::lock(conn, ctx.tenant_id, id).await?.ok_or(AppError::NotFound)?;
-    apply_status(conn, ctx.tenant_id, id, current, req, now).await
+    apply_status(conn, ctx.tenant_id, id, current, req, now, Actor::Staff).await
 }
 
 /// Aplica una transición de estado a una reserva ya bloqueada (`repo::lock`),
-/// validándola con las reglas de `domain`. Repetir el estado actual no hace nada.
+/// validándola con las reglas de `domain`, y encola los avisos que correspondan.
+/// Repetir el estado actual no hace nada.
 pub async fn apply_status(
     conn: &mut PgConnection,
     tenant_id: Uuid,
@@ -307,6 +316,7 @@ pub async fn apply_status(
     current: repo::Current,
     req: StatusRequest,
     now: DateTime<Utc>,
+    actor: Actor,
 ) -> AppResult<()> {
     if current.status == req.status {
         return Ok(());
@@ -314,5 +324,6 @@ pub async fn apply_status(
     check_transition(current.status, req.status, current.starts_at, now)
         .map_err(|e| AppError::Conflict { message: e.message(), field: Some("status") })?;
     repo::set_status(conn, tenant_id, id, req.status, req.reason.as_deref()).await?;
+    notifications::status_changed(conn, tenant_id, id, current.status, req.status, actor).await?;
     Ok(())
 }
