@@ -1,36 +1,71 @@
-import { createBrowserRouter } from 'react-router'
+import { type RouteObject, createBrowserRouter } from 'react-router'
 import { GuestOnly, RequireAuth } from '@/features/auth/components/RouteGuards'
-import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage'
-import { LoginPage } from '@/features/auth/pages/LoginPage'
-import { RegisterPage } from '@/features/auth/pages/RegisterPage'
-import { ResetPasswordPage } from '@/features/auth/pages/ResetPasswordPage'
-import { AppLayout } from '@/features/dashboard/AppLayout'
-import { DashboardHome } from '@/features/dashboard/DashboardHome'
-import { TenantSettingsPage } from '@/features/tenant/TenantSettingsPage'
 import { HomePage } from '@/pages/HomePage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
-export const routes = [
+/**
+ * Cada pantalla se descarga al visitarla por primera vez (code splitting):
+ * la página de inicio y el login no cargan el código del panel.
+ */
+export const routes: RouteObject[] = [
   { path: '/', element: <HomePage /> },
   {
     element: <GuestOnly />,
     children: [
-      { path: '/login', element: <LoginPage /> },
-      { path: '/register', element: <RegisterPage /> },
-      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      {
+        path: '/login',
+        lazy: async () => ({ Component: (await import('@/features/auth/pages/LoginPage')).LoginPage }),
+      },
+      {
+        path: '/register',
+        lazy: async () => ({ Component: (await import('@/features/auth/pages/RegisterPage')).RegisterPage }),
+      },
+      {
+        path: '/forgot-password',
+        lazy: async () => ({
+          Component: (await import('@/features/auth/pages/ForgotPasswordPage')).ForgotPasswordPage,
+        }),
+      },
     ],
   },
   // Accesible con o sin sesión: el enlace llega por correo.
-  { path: '/reset-password', element: <ResetPasswordPage /> },
+  {
+    path: '/reset-password',
+    lazy: async () => ({
+      Component: (await import('@/features/auth/pages/ResetPasswordPage')).ResetPasswordPage,
+    }),
+  },
   {
     path: '/app',
     element: <RequireAuth />,
     children: [
       {
-        element: <AppLayout />,
+        lazy: async () => ({ Component: (await import('@/features/dashboard/AppLayout')).AppLayout }),
         children: [
-          { index: true, element: <DashboardHome /> },
-          { path: 'settings', element: <TenantSettingsPage /> },
+          {
+            index: true,
+            lazy: async () => ({
+              Component: (await import('@/features/dashboard/DashboardHome')).DashboardHome,
+            }),
+          },
+          {
+            path: 'services',
+            lazy: async () => ({
+              Component: (await import('@/features/services/ServicesPage')).ServicesPage,
+            }),
+          },
+          {
+            path: 'employees',
+            lazy: async () => ({
+              Component: (await import('@/features/employees/EmployeesPage')).EmployeesPage,
+            }),
+          },
+          {
+            path: 'settings',
+            lazy: async () => ({
+              Component: (await import('@/features/tenant/TenantSettingsPage')).TenantSettingsPage,
+            }),
+          },
         ],
       },
     ],

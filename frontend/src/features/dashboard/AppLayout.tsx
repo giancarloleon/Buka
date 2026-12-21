@@ -1,4 +1,4 @@
-import { CalendarDays, LogOut, Settings } from 'lucide-react'
+import { CalendarDays, LogOut, Scissors, Settings, Users } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,8 @@ const roleLabels = { owner: 'Propietario', admin: 'Administrador', employee: 'Em
 
 const navItems = [
   { to: '/app', label: 'Inicio', icon: CalendarDays, end: true },
+  { to: '/app/services', label: 'Servicios', icon: Scissors, end: false },
+  { to: '/app/employees', label: 'Empleados', icon: Users, end: false },
   { to: '/app/settings', label: 'Configuración', icon: Settings, end: false },
 ]
 
@@ -34,7 +36,9 @@ export function AppLayout() {
           <div className="ml-auto flex items-center gap-3">
             <div className="hidden text-right text-sm leading-tight sm:block">
               <div className="font-medium">{me?.user.full_name}</div>
-              {me?.tenant && <div className="text-xs text-muted-foreground">{roleLabels[me.tenant.role]}</div>}
+              {me?.tenant && (
+                <div className="text-xs text-muted-foreground">{roleLabels[me.tenant.role]}</div>
+              )}
             </div>
             <Button variant="ghost" size="sm" onClick={onLogout} disabled={logout.isPending}>
               <LogOut aria-hidden="true" />

@@ -9,9 +9,7 @@ export function HomePage() {
       <h1 className="text-4xl font-semibold tracking-tight">
         Reserva<span className="text-primary">Pro</span>
       </h1>
-      <p className="text-lg text-muted-foreground">
-        Reservas online y gestión para barberías y peluquerías.
-      </p>
+      <p className="text-lg text-muted-foreground">Reservas online y gestión para barberías y peluquerías.</p>
       <div className="flex flex-wrap gap-3">
         <Button asChild>
           <Link to="/register">Registra tu negocio</Link>

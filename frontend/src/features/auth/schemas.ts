@@ -7,10 +7,7 @@
 import { z } from 'zod'
 
 const email = z.string().trim().min(1, 'Introduce tu email').email('Email no válido')
-const newPassword = z
-  .string()
-  .min(8, 'Mínimo 8 caracteres')
-  .max(128, 'Máximo 128 caracteres')
+const newPassword = z.string().min(8, 'Mínimo 8 caracteres').max(128, 'Máximo 128 caracteres')
 const displayName = z.string().trim().min(1, 'Campo obligatorio').max(120, 'Máximo 120 caracteres')
 
 export const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/

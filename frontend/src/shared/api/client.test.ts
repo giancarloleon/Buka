@@ -65,11 +65,13 @@ describe('apiRequest', () => {
 
 describe('CSRF', () => {
   it('pide el token una vez y lo envía en las mutaciones', async () => {
-    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
-      String(input).endsWith('/api/v1/auth/csrf')
-        ? json(200, { csrf_token: 'tok-1' })
-        : json(200, { status: 'ok' }),
-    )
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (input) =>
+        String(input).endsWith('/api/v1/auth/csrf')
+          ? json(200, { csrf_token: 'tok-1' })
+          : json(200, { status: 'ok' }),
+      )
 
     await apiRequest('/a', schema, { method: 'POST', body: {} })
     await apiRequest('/b', schema, { method: 'PATCH', body: {} })

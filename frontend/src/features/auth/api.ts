@@ -13,9 +13,7 @@ export const meSchema = z.object({
     full_name: z.string(),
     is_superadmin: z.boolean(),
   }),
-  tenant: z
-    .object({ id: z.string(), slug: z.string(), name: z.string(), role: roleSchema })
-    .nullable(),
+  tenant: z.object({ id: z.string(), slug: z.string(), name: z.string(), role: roleSchema }).nullable(),
 })
 export type Me = z.infer<typeof meSchema>
 
@@ -88,4 +86,13 @@ export function useResetPassword() {
     mutationFn: (values: { token: string; new_password: string }) =>
       apiRequest('/api/v1/auth/password/reset', z.null(), { method: 'POST', body: values }),
   })
+}
+
+/**
+ * ¿Puede el usuario gestionar el catálogo y la configuración? Refleja la matriz
+ * de permisos del backend (`authz.rs`); es solo para no ofrecer acciones que fallarían.
+ */
+export function useCanManage(): boolean {
+  const { data: me } = useMe()
+  return me?.tenant?.role === 'owner' || me?.tenant?.role === 'admin'
 }

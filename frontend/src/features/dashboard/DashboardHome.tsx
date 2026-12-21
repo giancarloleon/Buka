@@ -14,12 +14,19 @@ export function DashboardHome() {
         <CalendarDays aria-hidden="true" className="size-10 text-muted-foreground" />
         <h2 className="font-medium">Aún no hay reservas</h2>
         <p className="max-w-sm text-sm text-muted-foreground">
-          Pronto podrás configurar servicios, empleados y horarios para empezar a recibir reservas.
-          Mientras tanto, revisa los datos de tu negocio.
+          Prepara tu negocio para recibir reservas: define tus servicios, tu equipo y tu horario.
         </p>
-        <Link to="/app/settings" className="text-sm font-medium text-primary hover:underline">
-          Ir a configuración
-        </Link>
+        <div className="flex flex-wrap justify-center gap-4 text-sm font-medium">
+          <Link to="/app/services" className="text-primary hover:underline">
+            Servicios
+          </Link>
+          <Link to="/app/employees" className="text-primary hover:underline">
+            Empleados
+          </Link>
+          <Link to="/app/settings" className="text-primary hover:underline">
+            Horario
+          </Link>
+        </div>
       </section>
     </div>
   )

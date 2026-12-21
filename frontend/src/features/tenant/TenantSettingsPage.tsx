@@ -7,7 +7,10 @@ import { NativeSelect } from '@/components/native-select'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { useMe } from '@/features/auth/api'
+import { useCanManage } from '@/features/auth/api'
+import { useMainBranch } from '@/features/branches/api'
+import { BranchCard } from '@/features/branches/BranchCard'
+import { BusinessHoursCard } from '@/features/branches/BusinessHoursCard'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { businessTypes } from '@/features/auth/schemas'
 import { applyServerErrors } from '@/shared/forms/server-errors'
@@ -22,14 +25,14 @@ const settingsSchema = z.object({
 type SettingsValues = z.infer<typeof settingsSchema>
 
 export function TenantSettingsPage() {
-  const { data: me } = useMe()
+  const { data: branch } = useMainBranch()
   const { data: tenant, isPending, isError } = useTenant()
   const update = useUpdateTenant()
   const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null)
   const timezoneOptions = useMemo(() => timezones(), [])
 
   // El backend también lo impide; aquí solo evitamos ofrecer lo que fallaría.
-  const canEdit = me?.tenant?.role === 'owner' || me?.tenant?.role === 'admin'
+  const canEdit = useCanManage()
 
   const {
     register,
@@ -74,7 +77,9 @@ export function TenantSettingsPage() {
         <CardHeader>
           <CardTitle>Perfil</CardTitle>
           {!canEdit && (
-            <CardDescription>Solo el propietario o un administrador pueden modificar estos datos.</CardDescription>
+            <CardDescription>
+              Solo el propietario o un administrador pueden modificar estos datos.
+            </CardDescription>
           )}
         </CardHeader>
         <CardContent>
@@ -87,7 +92,9 @@ export function TenantSettingsPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="Zona horaria" error={errors.timezone?.message}>
                   <NativeSelect {...register('timezone')}>
-                    {!timezoneOptions.includes(tenant.timezone) && <option value={tenant.timezone}>{tenant.timezone}</option>}
+                    {!timezoneOptions.includes(tenant.timezone) && (
+                      <option value={tenant.timezone}>{tenant.timezone}</option>
+                    )}
                     {timezoneOptions.map((tz) => (
                       <option key={tz} value={tz}>
                         {tz.replaceAll('_', ' ')}
@@ -119,6 +126,9 @@ export function TenantSettingsPage() {
           </form>
         </CardContent>
       </Card>
+
+      {branch && <BranchCard branch={branch} canEdit={canEdit} />}
+      {branch && <BusinessHoursCard branchId={branch.id} canEdit={canEdit} />}
     </div>
   )
 }

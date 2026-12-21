@@ -24,10 +24,7 @@ describe('ApiStatus', () => {
 
   it('muestra "no disponible" cuando la API falla', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({ error: { code: 'service_unavailable', message: 'x' } }),
-        { status: 503 },
-      ),
+      new Response(JSON.stringify({ error: { code: 'service_unavailable', message: 'x' } }), { status: 503 }),
     )
     renderWithClient()
     expect(await screen.findByText('API no disponible')).toBeInTheDocument()

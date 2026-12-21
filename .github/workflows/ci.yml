@@ -77,6 +77,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: Formato
+        run: pnpm format:check
       - name: Lint
         run: pnpm lint
       - name: Tipos + build
