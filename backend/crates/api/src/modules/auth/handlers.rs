@@ -1,17 +1,32 @@
 //! Capa HTTP de autenticación: cookies, códigos de estado y documentación OpenAPI.
 
-use axum::{Json, extract::State, http::StatusCode};
+use axum::{
+    Json,
+    extract::State,
+    http::{HeaderMap, StatusCode, header},
+};
 use axum_extra::extract::cookie::CookieJar;
 
 use super::{
+    device,
     dto::{
-        CsrfResponse, ForgotPasswordRequest, LoginRequest, MeResponse, MembershipSummary,
-        MessageResponse, RegisterRequest, ResetPasswordRequest, SwitchTenantRequest,
+        ChangePasswordRequest, CsrfResponse, ForgotPasswordRequest, LoginRequest, MeResponse,
+        MembershipSummary, MessageResponse, RegisterRequest, ResetPasswordRequest, SessionDto,
+        SwitchTenantRequest, VerifyEmailRequest,
     },
     repo, service,
     session::{self, AuthSession, CSRF_COOKIE, SESSION_COOKIE},
 };
-use crate::{error::AppResult, extract::ValidatedJson, state::AppState};
+use crate::{
+    error::{AppError, AppResult},
+    extract::{IdPath, ValidatedJson},
+    state::AppState,
+};
+
+/// Resumen del dispositivo para la sesión nueva (no se guarda la cabecera entera).
+pub fn device_of(headers: &HeaderMap) -> String {
+    device::describe(headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()))
+}
 
 /// Devuelve el token CSRF (y lo crea si no existe). El frontend lo llama al
 /// arrancar y lo envía en la cabecera `X-CSRF-Token` de cada mutación.
@@ -42,9 +57,17 @@ pub async fn csrf(
 pub async fn register(
     State(state): State<AppState>,
     jar: CookieJar,
+    headers: HeaderMap,
     ValidatedJson(req): ValidatedJson<RegisterRequest>,
 ) -> AppResult<(StatusCode, CookieJar, Json<MeResponse>)> {
-    let new = service::register(&state.db, req).await?;
+    let new = service::register(
+        &state.db,
+        &state.mailer,
+        &state.config.app_public_url,
+        req,
+        &device_of(&headers),
+    )
+    .await?;
     let (jar, me) = start_session(&state, jar, new).await?;
     Ok((StatusCode::CREATED, jar, Json(me)))
 }
@@ -59,9 +82,10 @@ pub async fn register(
 pub async fn login(
     State(state): State<AppState>,
     jar: CookieJar,
+    headers: HeaderMap,
     ValidatedJson(req): ValidatedJson<LoginRequest>,
 ) -> AppResult<(CookieJar, Json<MeResponse>)> {
-    let new = service::login(&state.db, req).await?;
+    let new = service::login(&state.db, req, &device_of(&headers)).await?;
     let (jar, me) = start_session(&state, jar, new).await?;
     Ok((jar, Json(me)))
 }
@@ -162,4 +186,111 @@ pub async fn switch_tenant(
     }
     drop(conn);
     Ok(Json(service::me(&state.db, auth.user_id, Some(req.tenant_id)).await?))
+}
+
+// --- Verificación de email ------------------------------------------------
+
+/// Confirma el email con el token del correo. No requiere sesión.
+#[utoipa::path(post, path = "/api/v1/auth/email/verify", tag = "auth", request_body = VerifyEmailRequest,
+    responses(
+        (status = 204, description = "Email verificado"),
+        (status = 400, description = "Enlace inválido, usado o caducado", body = crate::error::ErrorBody),
+        (status = 429, body = crate::error::ErrorBody)
+    ))]
+pub async fn verify_email(
+    State(state): State<AppState>,
+    ValidatedJson(req): ValidatedJson<VerifyEmailRequest>,
+) -> AppResult<StatusCode> {
+    service::verify_email(&state.db, &req.token).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Reenvía el enlace de verificación al email de la cuenta.
+#[utoipa::path(post, path = "/api/v1/auth/email/resend", tag = "auth",
+    responses((status = 202, body = MessageResponse), (status = 401), (status = 429)))]
+pub async fn resend_verification(
+    State(state): State<AppState>,
+    auth: AuthSession,
+) -> AppResult<(StatusCode, Json<MessageResponse>)> {
+    service::resend_verification(
+        &state.db,
+        &state.mailer,
+        &state.config.app_public_url,
+        auth.user_id,
+    )
+    .await?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(MessageResponse { message: "Te hemos enviado un enlace nuevo".into() }),
+    ))
+}
+
+// --- Contraseña y sesiones ----------------------------------------------------
+
+/// Cambia la contraseña. Las demás sesiones se cierran; esta sigue abierta.
+#[utoipa::path(post, path = "/api/v1/auth/password/change", tag = "auth", request_body = ChangePasswordRequest,
+    responses(
+        (status = 204, description = "Contraseña cambiada"),
+        (status = 401),
+        (status = 422, description = "Contraseña actual incorrecta o nueva no válida", body = crate::error::ErrorBody),
+        (status = 429)
+    ))]
+pub async fn change_password(
+    State(state): State<AppState>,
+    auth: AuthSession,
+    ValidatedJson(req): ValidatedJson<ChangePasswordRequest>,
+) -> AppResult<StatusCode> {
+    service::change_password(&state.db, auth.user_id, auth.session_id, req).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Sesiones abiertas del usuario (la actual, primero).
+#[utoipa::path(get, path = "/api/v1/auth/sessions", tag = "auth",
+    responses((status = 200, body = [SessionDto]), (status = 401)))]
+pub async fn list_sessions(
+    State(state): State<AppState>,
+    auth: AuthSession,
+) -> AppResult<Json<Vec<SessionDto>>> {
+    let mut conn = state.db.acquire().await?;
+    Ok(Json(repo::active_sessions(&mut conn, auth.user_id, auth.session_id).await?))
+}
+
+/// Cierra otra sesión del usuario. Una sesión ajena responde como si no existiera.
+#[utoipa::path(delete, path = "/api/v1/auth/sessions/{id}", tag = "auth",
+    responses(
+        (status = 204),
+        (status = 401),
+        (status = 404),
+        (status = 409, description = "Es la sesión actual: usa cerrar sesión", body = crate::error::ErrorBody)
+    ))]
+pub async fn revoke_session(
+    State(state): State<AppState>,
+    auth: AuthSession,
+    IdPath(id): IdPath,
+) -> AppResult<StatusCode> {
+    if id == auth.session_id {
+        return Err(AppError::Conflict {
+            message: "Para cerrar esta sesión usa «Cerrar sesión»".into(),
+            field: None,
+        });
+    }
+    let mut conn = state.db.acquire().await?;
+    if !repo::revoke_session(&mut conn, auth.user_id, id).await? {
+        return Err(AppError::NotFound);
+    }
+    tracing::info!(user_id = %auth.user_id, session_id = %id, "sesión cerrada desde otra");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Cierra todas las sesiones del usuario menos la actual.
+#[utoipa::path(post, path = "/api/v1/auth/sessions/revoke-others", tag = "auth",
+    responses((status = 204), (status = 401)))]
+pub async fn revoke_other_sessions(
+    State(state): State<AppState>,
+    auth: AuthSession,
+) -> AppResult<StatusCode> {
+    let mut conn = state.db.acquire().await?;
+    let closed = repo::revoke_other_sessions(&mut conn, auth.user_id, auth.session_id).await?;
+    tracing::info!(user_id = %auth.user_id, closed_sessions = closed, "otras sesiones cerradas");
+    Ok(StatusCode::NO_CONTENT)
 }

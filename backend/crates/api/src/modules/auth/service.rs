@@ -5,8 +5,8 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        ForgotPasswordRequest, LoginRequest, MeResponse, RegisterRequest, ResetPasswordRequest,
-        normalize_email,
+        ChangePasswordRequest, ForgotPasswordRequest, LoginRequest, MeResponse, RegisterRequest,
+        ResetPasswordRequest, normalize_email,
     },
     password, repo, session,
 };
@@ -17,6 +17,7 @@ use crate::{
 };
 
 const RESET_TOKEN_TTL_MINUTES: i32 = 30;
+const VERIFY_TOKEN_TTL_HOURS: i32 = 24;
 
 /// Resultado de autenticarse: el token para la cookie y a quién pertenece.
 pub struct NewSession {
@@ -25,7 +26,13 @@ pub struct NewSession {
     pub tenant_id: Option<Uuid>,
 }
 
-pub async fn register(pool: &PgPool, req: RegisterRequest) -> AppResult<NewSession> {
+pub async fn register(
+    pool: &PgPool,
+    mailer: &Mailer,
+    public_url: &str,
+    req: RegisterRequest,
+    device: &str,
+) -> AppResult<NewSession> {
     let email = normalize_email(&req.email);
     let slug = req.business_slug.trim().to_lowercase();
     // Se calcula antes de abrir la transacción: no retener conexiones durante Argon2.
@@ -70,14 +77,16 @@ pub async fn register(pool: &PgPool, req: RegisterRequest) -> AppResult<NewSessi
 
     repo::insert_main_branch(&mut tx, tenant_id).await?;
     repo::insert_membership(&mut tx, tenant_id, user_id, Role::Owner).await?;
-    let token = session::create(&mut tx, user_id, Some(tenant_id)).await?;
+    let token = session::create(&mut tx, user_id, Some(tenant_id), device).await?;
+    let verify_token = issue_verification(&mut tx, user_id).await?;
     tx.commit().await?;
+    mailer.send_in_background(verification_email(&email, public_url, &verify_token));
 
     tracing::info!(%user_id, %tenant_id, "negocio registrado");
     Ok(NewSession { token, user_id, tenant_id: Some(tenant_id) })
 }
 
-pub async fn login(pool: &PgPool, req: LoginRequest) -> AppResult<NewSession> {
+pub async fn login(pool: &PgPool, req: LoginRequest, device: &str) -> AppResult<NewSession> {
     let email = normalize_email(&req.email);
     let mut conn = pool.acquire().await?;
 
@@ -93,7 +102,7 @@ pub async fn login(pool: &PgPool, req: LoginRequest) -> AppResult<NewSession> {
     }
 
     let tenant_id = repo::default_tenant_for(&mut conn, creds.id).await?;
-    let token = session::create(&mut conn, creds.id, tenant_id).await?;
+    let token = session::create(&mut conn, creds.id, tenant_id, device).await?;
     tracing::info!(user_id = %creds.id, "login correcto");
     Ok(NewSession { token, user_id: creds.id, tenant_id })
 }
@@ -149,10 +158,94 @@ pub async fn reset_password(pool: &PgPool, req: ResetPasswordRequest) -> AppResu
         .ok_or_else(|| AppError::BadRequest("El enlace no es válido o ha caducado".into()))?;
 
     repo::update_password(&mut tx, user_id, &new_hash).await?;
+    // El enlace llegó a su buzón: el email queda verificado.
+    repo::mark_email_verified(&mut tx, user_id).await?;
     // Si alguien tenía la sesión robada, deja de servirle.
     session::revoke_all_for_user(&mut tx, user_id).await?;
     tx.commit().await?;
 
     tracing::info!(%user_id, "contraseña restablecida; sesiones revocadas");
+    Ok(())
+}
+
+// --- Verificación de email ------------------------------------------------
+
+/// Crea un enlace de verificación (invalida los anteriores) y devuelve el token.
+async fn issue_verification(conn: &mut sqlx::PgConnection, user_id: Uuid) -> AppResult<String> {
+    let (token, hash) = session::new_token()?;
+    repo::replace_verification_token(conn, user_id, &hash, VERIFY_TOKEN_TTL_HOURS).await?;
+    Ok(token)
+}
+
+fn verification_email(to: &str, public_url: &str, token: &str) -> Email {
+    Email {
+        to: to.into(),
+        subject: "Confirma tu email de ReservaPro".into(),
+        text: format!(
+            "Gracias por registrarte en ReservaPro.\n\n\
+             Confirma tu email para publicar tu página de reservas e invitar a tu equipo\n\
+             (enlace válido durante {VERIFY_TOKEN_TTL_HOURS} horas):\n\
+             {public_url}/verificar-email?token={token}\n\n\
+             Si no fuiste tú, ignora este mensaje."
+        ),
+    }
+}
+
+/// Abre el enlace del correo. No requiere sesión: basta con el token.
+pub async fn verify_email(pool: &PgPool, token: &str) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+    let user_id = repo::consume_verification_token(&mut tx, &session::hash_token(token))
+        .await?
+        .ok_or_else(|| AppError::BadRequest("El enlace no es válido o ha caducado".into()))?;
+    repo::mark_email_verified(&mut tx, user_id).await?;
+    tx.commit().await?;
+    tracing::info!(%user_id, "email verificado");
+    Ok(())
+}
+
+/// Reenvía el enlace al usuario de la sesión. Si ya está verificado, no hace nada.
+pub async fn resend_verification(
+    pool: &PgPool,
+    mailer: &Mailer,
+    public_url: &str,
+    user_id: Uuid,
+) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+    if repo::is_email_verified(&mut tx, user_id).await? {
+        return Ok(());
+    }
+    let email = repo::find_user(&mut tx, user_id).await?.email;
+    let token = issue_verification(&mut tx, user_id).await?;
+    tx.commit().await?;
+    mailer.send_in_background(verification_email(&email, public_url, &token));
+    tracing::info!(%user_id, "enlace de verificación reenviado");
+    Ok(())
+}
+
+// --- Contraseña y sesiones ----------------------------------------------------
+
+/// Cambia la contraseña con la actual. Cierra las demás sesiones; la actual sigue abierta.
+pub async fn change_password(
+    pool: &PgPool,
+    user_id: Uuid,
+    current_session: Uuid,
+    req: ChangePasswordRequest,
+) -> AppResult<()> {
+    let mut conn = pool.acquire().await?;
+    let stored = repo::password_hash_of(&mut conn, user_id).await?;
+    drop(conn);
+    if !password::verify(req.current_password, stored).await? {
+        return Err(AppError::Validation(vec![crate::error::FieldError {
+            field: "current_password".into(),
+            message: "La contraseña actual no es correcta".into(),
+        }]));
+    }
+    let new_hash = password::hash(req.new_password).await?;
+
+    let mut tx = pool.begin().await?;
+    repo::update_password(&mut tx, user_id, &new_hash).await?;
+    let closed = repo::revoke_other_sessions(&mut tx, user_id, current_session).await?;
+    tx.commit().await?;
+    tracing::info!(%user_id, closed_sessions = closed, "contraseña cambiada");
     Ok(())
 }

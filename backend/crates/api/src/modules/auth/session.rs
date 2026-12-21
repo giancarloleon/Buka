@@ -44,21 +44,26 @@ pub fn hash_token(token: &str) -> Vec<u8> {
 
 /// Crea una sesión nueva y devuelve el token para la cookie. Siempre se crea
 /// una sesión nueva al autenticarse (evita la fijación de sesión).
+///
+/// `device` es el resumen del `User-Agent` (ver `device::describe`).
 pub async fn create(
     conn: &mut PgConnection,
     user_id: Uuid,
     tenant_id: Option<Uuid>,
+    device: &str,
 ) -> AppResult<String> {
     let (token, hash) = new_token()?;
     sqlx::query(
-        "INSERT INTO sessions (user_id, tenant_id, token_hash, idle_expires_at, absolute_expires_at)
-         VALUES ($1, $2, $3, now() + make_interval(days => $4), now() + make_interval(days => $5))",
+        "INSERT INTO sessions (user_id, tenant_id, token_hash, idle_expires_at, absolute_expires_at, device)
+         VALUES ($1, $2, $3, now() + make_interval(days => $4), now() + make_interval(days => $5),
+                 left($6, 100))",
     )
     .bind(user_id)
     .bind(tenant_id)
     .bind(hash)
     .bind(IDLE_TIMEOUT_DAYS)
     .bind(ABSOLUTE_TIMEOUT_DAYS as i32)
+    .bind(device)
     .execute(conn)
     .await?;
     Ok(token)

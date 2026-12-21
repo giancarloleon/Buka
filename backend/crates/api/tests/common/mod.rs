@@ -44,6 +44,11 @@ pub struct TestApp {
     state: AppState,
 }
 
+/// `true` si el mailer guarda los correos en `outbox` (y se pueden leer en el test).
+fn is_memory(mailer: &Mailer) -> bool {
+    matches!(mailer, Mailer::Memory(_))
+}
+
 impl TestApp {
     pub fn new(pool: PgPool) -> Self {
         let (mailer, outbox) = Mailer::memory();
@@ -74,7 +79,7 @@ impl TestApp {
     }
 
     pub fn client_from(&self, ip: SocketAddr) -> Client<'_> {
-        Client { app: self, cookies: HashMap::new(), csrf_override: None, ip }
+        Client { app: self, cookies: HashMap::new(), csrf_override: None, ip, user_agent: None }
     }
 
     /// Espera (como mucho 2 s) a que llegue un correo; se envían en segundo plano.
@@ -86,6 +91,37 @@ impl TestApp {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         panic!("no se envió ningún correo");
+    }
+
+    /// Espera (como mucho 2 s) el último correo enviado a `to`.
+    pub async fn wait_for_email_to(&self, to: &str) -> Email {
+        for _ in 0..40 {
+            if let Some(email) =
+                self.outbox.lock().expect("outbox").iter().rev().find(|e| e.to == to).cloned()
+            {
+                return email;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("no llegó ningún correo a {to}");
+    }
+
+    /// Espera el correo de verificación de `to` y lo saca de la bandeja (devuelve su token).
+    pub async fn take_verification_email(&self, to: &str) -> String {
+        for _ in 0..40 {
+            {
+                let mut out = self.outbox.lock().expect("outbox");
+                if let Some(i) =
+                    out.iter().position(|e| e.to == to && e.subject.contains("Confirma tu email"))
+                {
+                    let email = out.remove(i);
+                    let token = email.text.split("verificar-email?token=").nth(1).expect("enlace");
+                    return token.split_whitespace().next().expect("token").to_string();
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("no llegó el correo de verificación a {to}");
     }
 
     pub fn sent_emails(&self) -> usize {
@@ -119,6 +155,8 @@ pub struct Client<'a> {
     /// Si se fija, se envía como `X-CSRF-Token` en lugar del valor de la cookie.
     pub csrf_override: Option<String>,
     ip: SocketAddr,
+    /// Cabecera `User-Agent` que envía (para probar el dispositivo de la sesión).
+    pub user_agent: Option<String>,
 }
 
 impl Client<'_> {
@@ -152,6 +190,9 @@ impl Client<'_> {
         }
 
         let mut req = Request::builder().method(method).uri(uri);
+        if let Some(ua) = &self.user_agent {
+            req = req.header(header::USER_AGENT, ua);
+        }
         if !self.cookies.is_empty() {
             let cookie =
                 self.cookies.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("; ");
@@ -214,11 +255,30 @@ pub fn registration(email: &str, slug: &str) -> Value {
     })
 }
 
-/// Registra un negocio y devuelve el `tenant_id`. El cliente queda con sesión.
+/// Registra un negocio con el email ya verificado y devuelve el `tenant_id`.
+/// El cliente queda con sesión. Su correo de verificación se retira de la bandeja.
 pub async fn register_owner(client: &mut Client<'_>, email: &str, slug: &str) -> String {
+    let res = register_unverified(client, email, slug).await;
+    if is_memory(&client.app.state.mailer) {
+        let token = client.app.take_verification_email(email).await;
+        let verified = client.post("/api/v1/auth/email/verify", json!({ "token": token })).await;
+        assert_eq!(verified.status, StatusCode::NO_CONTENT, "{:?}", verified.body);
+    } else {
+        // Sin bandeja que leer (mailer que falla a propósito): directamente en BD.
+        sqlx::query("UPDATE users SET email_verified_at = now() WHERE email = $1")
+            .bind(email)
+            .execute(&client.app.pool)
+            .await
+            .expect("verificar");
+    }
+    res.body["tenant"]["id"].as_str().expect("tenant id").to_string()
+}
+
+/// Registra un negocio sin verificar el email (el correo queda en la bandeja).
+pub async fn register_unverified(client: &mut Client<'_>, email: &str, slug: &str) -> TestResponse {
     let res = client.post("/api/v1/auth/register", registration(email, slug)).await;
     assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
-    res.body["tenant"]["id"].as_str().expect("tenant id").to_string()
+    res
 }
 
 /// Crea directamente en BD un usuario con rol en una empresa (para probar roles).
@@ -226,7 +286,8 @@ pub async fn insert_member(pool: &PgPool, tenant_id: &str, email: &str, role: &s
     let hash = api::modules::auth::password::hash("una-clave-segura".into()).await.expect("hash");
     let tenant_id: uuid::Uuid = tenant_id.parse().expect("uuid");
     let user_id: uuid::Uuid = sqlx::query_scalar(
-        "INSERT INTO users (email, password_hash, full_name) VALUES ($1, $2, 'Miembro') RETURNING id",
+        "INSERT INTO users (email, password_hash, full_name, email_verified_at)
+         VALUES ($1, $2, 'Miembro', now()) RETURNING id",
     )
     .bind(email)
     .bind(hash)

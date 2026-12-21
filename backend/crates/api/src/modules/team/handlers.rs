@@ -1,4 +1,8 @@
-use axum::{Json, extract::State, http::StatusCode};
+use axum::{
+    Json,
+    extract::State,
+    http::{HeaderMap, StatusCode},
+};
 use axum_extra::extract::cookie::CookieJar;
 use chrono::{Duration, Utc};
 
@@ -17,6 +21,7 @@ use crate::{
     modules::{
         auth::{
             dto::{MeResponse, normalize_email},
+            handlers::device_of,
             password, repo as auth_repo, service as auth_service,
             session::{self, hash_token, new_token},
         },
@@ -109,6 +114,17 @@ pub async fn create_invitation(
         // Solo el propietario nombra administradores.
         (Role::Admin, Role::Admin) => return Err(AppError::Forbidden),
         _ => {}
+    }
+    // Las invitaciones salen con el nombre del negocio: antes, quien invita debe
+    // demostrar que su email es suyo.
+    let mut conn = s.db.acquire().await?;
+    let verified = auth_repo::is_email_verified(&mut conn, ctx.user_id).await?;
+    drop(conn);
+    if !verified {
+        return Err(AppError::Conflict {
+            message: "Confirma tu email para poder invitar a tu equipo".into(),
+            field: None,
+        });
     }
     let email = normalize_email(&req.email);
     let mut tx = ctx.begin(&s.db).await?;
@@ -221,6 +237,7 @@ pub async fn lookup(
 pub async fn accept(
     State(s): State<AppState>,
     jar: CookieJar,
+    headers: HeaderMap,
     ValidatedJson(req): ValidatedJson<AcceptInvitationRequest>,
 ) -> AppResult<(CookieJar, Json<MeResponse>)> {
     let mut tx = s.db.begin().await?;
@@ -268,7 +285,10 @@ pub async fn accept(
         )?;
     }
     repo::mark_accepted(&mut tx, invitation.tenant_id, invitation.id).await?;
-    let token = session::create(&mut tx, user_id, Some(invitation.tenant_id)).await?;
+    // La invitación llegó a su buzón: el email queda verificado.
+    auth_repo::mark_email_verified(&mut tx, user_id).await?;
+    let token =
+        session::create(&mut tx, user_id, Some(invitation.tenant_id), &device_of(&headers)).await?;
     tx.commit().await?;
     tracing::info!(tenant_id = %invitation.tenant_id, %user_id, "invitación aceptada");
 

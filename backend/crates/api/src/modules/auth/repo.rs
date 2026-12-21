@@ -4,7 +4,7 @@
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::dto::{MembershipSummary, TenantSummary, UserDto};
+use super::dto::{MembershipSummary, SessionDto, TenantSummary, UserDto};
 use crate::{authz::Role, modules::tenants::domain::BusinessType};
 
 #[derive(sqlx::FromRow)]
@@ -113,7 +113,9 @@ pub async fn default_tenant_for(
 
 pub async fn find_user(conn: &mut PgConnection, user_id: Uuid) -> sqlx::Result<UserDto> {
     sqlx::query_as(
-        "SELECT id, email::text AS email, full_name, is_superadmin FROM users WHERE id = $1",
+        "SELECT id, email::text AS email, full_name, is_superadmin,
+                email_verified_at IS NOT NULL AS email_verified
+         FROM users WHERE id = $1",
     )
     .bind(user_id)
     .fetch_one(conn)
@@ -233,4 +235,126 @@ pub async fn switch_session_tenant(
     .execute(conn)
     .await?;
     Ok(r.rows_affected() == 1)
+}
+
+pub async fn password_hash_of(conn: &mut PgConnection, user_id: Uuid) -> sqlx::Result<String> {
+    sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_one(conn)
+        .await
+}
+
+// --- Verificación de email ------------------------------------------------
+
+/// Marca el email como verificado (no cambia la fecha si ya lo estaba).
+pub async fn mark_email_verified(conn: &mut PgConnection, user_id: Uuid) -> sqlx::Result<()> {
+    sqlx::query(
+        "UPDATE users SET email_verified_at = now() WHERE id = $1 AND email_verified_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+pub async fn is_email_verified(conn: &mut PgConnection, user_id: Uuid) -> sqlx::Result<bool> {
+    sqlx::query_scalar("SELECT email_verified_at IS NOT NULL FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_one(conn)
+        .await
+}
+
+/// Guarda un enlace nuevo de verificación; los anteriores dejan de valer.
+pub async fn replace_verification_token(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    token_hash: &[u8],
+    ttl_hours: i32,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "UPDATE email_verification_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "INSERT INTO email_verification_tokens (user_id, token_hash, expires_at)
+         VALUES ($1, $2, now() + make_interval(hours => $3))",
+    )
+    .bind(user_id)
+    .bind(token_hash)
+    .bind(ttl_hours)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Consume un enlace vigente y devuelve su usuario (un solo uso, como los de recuperación).
+pub async fn consume_verification_token(
+    conn: &mut PgConnection,
+    token_hash: &[u8],
+) -> sqlx::Result<Option<Uuid>> {
+    sqlx::query_scalar(
+        "UPDATE email_verification_tokens SET used_at = now()
+         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+         RETURNING user_id",
+    )
+    .bind(token_hash)
+    .fetch_optional(conn)
+    .await
+}
+
+// --- Sesiones del propio usuario --------------------------------------------
+
+pub async fn active_sessions(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    current: Uuid,
+) -> sqlx::Result<Vec<SessionDto>> {
+    sqlx::query_as(
+        "SELECT id, COALESCE(device, 'Dispositivo desconocido') AS device, created_at, last_seen_at,
+                id = $2 AS current
+         FROM sessions
+         WHERE user_id = $1 AND revoked_at IS NULL
+           AND idle_expires_at > now() AND absolute_expires_at > now()
+         ORDER BY id = $2 DESC, last_seen_at DESC",
+    )
+    .bind(user_id)
+    .bind(current)
+    .fetch_all(conn)
+    .await
+}
+
+/// Cierra una sesión del usuario. `false` si no existe, no es suya o ya estaba cerrada.
+pub async fn revoke_session(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    session_id: Uuid,
+) -> sqlx::Result<bool> {
+    let r = sqlx::query(
+        "UPDATE sessions SET revoked_at = now()
+         WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL",
+    )
+    .bind(session_id)
+    .bind(user_id)
+    .execute(conn)
+    .await?;
+    Ok(r.rows_affected() == 1)
+}
+
+/// Cierra todas las sesiones del usuario menos `keep`. Devuelve cuántas cerró.
+pub async fn revoke_other_sessions(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    keep: Uuid,
+) -> sqlx::Result<u64> {
+    let r = sqlx::query(
+        "UPDATE sessions SET revoked_at = now()
+         WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .bind(keep)
+    .execute(conn)
+    .await?;
+    Ok(r.rows_affected())
 }

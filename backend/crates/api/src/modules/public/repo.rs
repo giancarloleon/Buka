@@ -6,8 +6,15 @@ use uuid::Uuid;
 
 use super::dto::{PublicBookingView, PublicBusiness, PublicEmployee, PublicService};
 
+/// Empresa publicada con ese slug. Hasta que el propietario verifica su email,
+/// la página no se publica (responde igual que un slug que no existe).
 pub async fn tenant_id_by_slug(conn: &mut PgConnection, slug: &str) -> sqlx::Result<Option<Uuid>> {
-    sqlx::query_scalar("SELECT id FROM tenants WHERE slug = $1")
+    sqlx::query_scalar(
+        "SELECT t.id FROM tenants t
+         WHERE t.slug = $1
+           AND EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
+                       WHERE m.tenant_id = t.id AND m.role = 'owner' AND u.email_verified_at IS NOT NULL)",
+    )
         .bind(slug.trim().to_lowercase())
         .fetch_optional(conn)
         .await

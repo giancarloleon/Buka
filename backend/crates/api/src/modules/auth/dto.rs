@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -64,6 +65,8 @@ pub struct UserDto {
     pub email: String,
     pub full_name: String,
     pub is_superadmin: bool,
+    /// `false` hasta que abre el enlace de verificación (su página pública no se publica).
+    pub email_verified: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
@@ -111,4 +114,32 @@ pub struct MembershipSummary {
 #[serde(deny_unknown_fields)]
 pub struct SwitchTenantRequest {
     pub tenant_id: Uuid,
+}
+
+#[derive(Debug, Deserialize, Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct VerifyEmailRequest {
+    #[validate(length(min = 1, max = 128, message = "Token no válido"))]
+    pub token: String,
+}
+
+#[derive(Debug, Deserialize, Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChangePasswordRequest {
+    #[validate(length(min = 1, max = PASSWORD_MAX, message = "Introduce tu contraseña actual"))]
+    pub current_password: String,
+    #[validate(length(min = 8, max = PASSWORD_MAX, message = "La contraseña debe tener entre 8 y 128 caracteres"))]
+    pub new_password: String,
+}
+
+/// Sesión abierta del usuario.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct SessionDto {
+    pub id: Uuid,
+    /// Resumen del navegador y sistema, p. ej. "Chrome en Windows".
+    pub device: String,
+    pub created_at: DateTime<Utc>,
+    pub last_seen_at: DateTime<Utc>,
+    /// Es la sesión desde la que se hace la petición.
+    pub current: bool,
 }
