@@ -9,6 +9,9 @@ const tenant = {
   business_type: 'barbershop',
   timezone: 'America/Lima',
   currency: 'PEN',
+  slot_interval_minutes: 15,
+  min_advance_minutes: 60,
+  max_advance_days: 60,
   created_at: '2026-12-21T00:00:00Z',
   updated_at: '2026-12-21T00:00:00Z',
 }

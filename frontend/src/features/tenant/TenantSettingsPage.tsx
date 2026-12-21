@@ -11,6 +11,8 @@ import { useCanManage } from '@/features/auth/api'
 import { useMainBranch } from '@/features/branches/api'
 import { BranchCard } from '@/features/branches/BranchCard'
 import { BusinessHoursCard } from '@/features/branches/BusinessHoursCard'
+import { TimeBlocksCard } from '@/features/availability/TimeBlocksCard'
+import { BookingSettingsCard } from './BookingSettingsCard'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { businessTypes } from '@/features/auth/schemas'
 import { applyServerErrors } from '@/shared/forms/server-errors'
@@ -129,6 +131,16 @@ export function TenantSettingsPage() {
 
       {branch && <BranchCard branch={branch} canEdit={canEdit} />}
       {branch && <BusinessHoursCard branchId={branch.id} canEdit={canEdit} />}
+      <BookingSettingsCard key={tenant.updated_at} tenant={tenant} canEdit={canEdit} />
+      {branch && (
+        <TimeBlocksCard
+          scope={{ branchId: branch.id }}
+          timezone={branch.timezone}
+          canEdit={canEdit}
+          title="Días cerrados"
+          description="Festivos o cierres puntuales de todo el local: nadie podrá reservar esos días u horas."
+        />
+      )}
     </div>
   )
 }

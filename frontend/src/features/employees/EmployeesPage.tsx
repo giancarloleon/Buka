@@ -1,5 +1,6 @@
-import { Mail, Pencil, Phone, Plus, Trash2, UserRound } from 'lucide-react'
+import { CalendarClock, Mail, Pencil, Phone, Plus, Trash2, UserRound } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/empty-state'
@@ -138,6 +139,13 @@ export function EmployeesPage() {
                   ))
                 )}
               </div>
+              <Link
+                to={`/app/employees/${employee.id}`}
+                className="inline-flex items-center gap-1.5 justify-self-start text-sm font-medium text-primary hover:underline"
+              >
+                <CalendarClock aria-hidden="true" className="size-4" />
+                Horario y bloqueos
+              </Link>
             </li>
           ))}
         </ul>
