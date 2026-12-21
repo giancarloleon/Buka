@@ -76,6 +76,7 @@ Este archivo resume las convenciones.
 | GET | `/api/v1/bookings/{id}` | cualquier rol | |
 | POST | `/api/v1/bookings/{id}/reschedule` | cualquier rol | Nueva hora (y opcionalmente empleado); conserva duración y precio |
 | POST | `/api/v1/bookings/{id}/status` | cualquier rol | `confirmed`, `cancelled` (con `reason`), `completed`, `no_show` |
+| GET | `/api/v1/dashboard/summary?from_date&to_date` | owner, admin | Indicadores del periodo (fechas locales, ambas incluidas, máx. 366 días) |
 
 ### Reglas comunes del catálogo
 - Un id de otra empresa, inexistente o mal formado responde **404**; nunca se revela que existe.
@@ -131,6 +132,13 @@ Content-Type: application/json
   "tenant": { "id": "…", "slug": "barberia-centro", "name": "Barbería Centro", "role": "owner" }
 }
 ```
+
+### Indicadores
+`GET /dashboard/summary` devuelve `totals` (reservas por estado, ingresos realizados —completadas— y previstos
+—pendientes y confirmadas—, clientes nuevos), `by_day` (serie diaria completa, días vacíos a cero),
+`by_service` y `by_employee` (top 20). Las fechas son locales de la sucursal principal y se convierten con
+`AT TIME ZONE`. Solo suman reservas en la moneda actual de la empresa. Los empleados reciben 403: los
+indicadores incluyen ingresos.
 
 ## API pública (`/api/v1/public/{slug}`)
 

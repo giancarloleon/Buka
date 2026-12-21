@@ -4,6 +4,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F3.6 Panel
+- Inicio: citas de hoy para todos los roles; indicadores por periodo (esta semana, semana pasada, este mes,
+  últimos 30 días) solo para propietario y administradores.
+- Gráfica de reservas por día con tooltip y tabla accesible; rankings de servicios y empleados.
+- Calendario semanal por empleado, con citas solapadas lado a lado y detalle con acciones al pulsar.
+- `GET /api/v1/dashboard/summary` y permiso `ReportsRead`.
+- 138 tests de backend y 89 de frontend.
+
+### Fixed
+- Una reserva que pierde la carrera por un hueco podía recibir un error 500 si PostgreSQL abortaba la
+  inserción por interbloqueo; ahora recibe `409` como las demás.
+
 ### Added — F3.5 Página pública de reservas
 - Página `/b/<slug>` por negocio: servicios con precio, profesional o "cualquiera", día y hora, datos y
   confirmación. Diseñada para móvil.

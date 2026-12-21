@@ -44,6 +44,7 @@ src/
     availability/ domain (motor puro) · service (carga datos) · handlers · dto
     customers/   handlers · dto · repo
     bookings/    domain (estados) · service (colocar y validar; canales panel/público) · repo · handlers · dto
+    dashboard/   indicadores del periodo (SQL agregado con fechas locales)
     public/      API pública por slug: perfil, disponibilidad, reservar, gestionar con token
   rate_limit.rs  cuotas por IP (autenticación, lectura pública, escritura pública)
   serde_time.rs  horas "HH:MM" en JSON
@@ -88,7 +89,8 @@ features/     una carpeta por funcionalidad:
   bookings/     agenda del día, nueva reserva, reprogramar, cancelar (lógica en agenda.ts)
   customers/    listado, ficha e historial
   public-booking/ página pública /b/:slug (pasos) y "gestionar mi reserva"
-  dashboard/    layout del panel e inicio
+  dashboard/    layout del panel, inicio (hoy + indicadores, gráfica por día, rankings)
+  calendar/     calendario semanal por empleado (posiciones en layout.ts)
 pages/        páginas que no pertenecen a una feature (inicio, 404)
 components/   ui/ (shadcn/ui, generado) y componentes compartidos (FormField, NativeSelect…)
 shared/       api/client.ts (HTTP + CSRF), forms/ (errores del servidor → formulario), lib/

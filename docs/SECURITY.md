@@ -48,11 +48,17 @@ Tests: `tenants.rs::admin_can_update_but_employee_cannot`, `revoking_membership_
 `each_owner_only_sees_their_own_tenant`, `row_level_security_blocks_cross_tenant_access`,
 `register_rejects_unknown_business_type_and_extra_fields`, `authz.rs::permission_matrix`.
 
+## Indicadores
+Los indicadores incluyen ingresos: permiso `ReportsRead`, solo propietario y administradores.
+Test: `summary_permissions_validation_and_isolation`.
+
 ## Integridad de las reservas
 - Sin reservas dobles ni con peticiones simultáneas: restricción `EXCLUDE` en PostgreSQL.
   Tests: `concurrent_requests_for_the_same_slot_produce_one_booking`,
   `database_constraint_rejects_concurrent_overlaps`.
 - Cambios de estado y reprogramaciones bloquean la fila (`SELECT … FOR UPDATE`).
+- Bajo contención, PostgreSQL puede abortar una de las inserciones competidoras con un interbloqueo
+  (`40P01`); se responde igualmente `409`.
 - **Limitación conocida:** todos los roles pueden gestionar todas las reservas de su empresa. Restringir a
   un empleado a las suyas requiere enlazar empleado ↔ cuenta (pendiente, con invitaciones).
 

@@ -11,7 +11,8 @@
   Pendiente: limitar a cada empleado a sus propias reservas (requiere enlazar empleado ↔ cuenta, con invitaciones).
 - [x] **F3.5** Página pública `/b/:slug` y reserva sin cuenta, con enlace para ver o cancelar.
   Pendiente: reprogramar desde el enlace del cliente; verificación de teléfono/email si aparece abuso.
-- [ ] **F3.6** Panel: resumen, calendario, próximas citas, clientes e indicadores.
+- [x] **F3.6** Panel: citas de hoy, indicadores por periodo, gráfica de reservas por día, rankings y
+  calendario semanal por empleado.
 - [ ] **F3.7** Landing, sistema de diseño completo y accesibilidad.
 - [ ] **Fase 4 — Revisión:** tests, lint, auditorías y revisión de seguridad.
 - [ ] **Post-MVP:** notificaciones, suscripciones y pagos, analítica, verticales (canchas, restaurantes).
