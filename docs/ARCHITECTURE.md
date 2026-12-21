@@ -43,7 +43,9 @@ src/
     time_blocks/ handlers · dto · repo
     availability/ domain (motor puro) · service (carga datos) · handlers · dto
     customers/   handlers · dto · repo
-    bookings/    domain (estados) · service (colocar y validar) · repo · handlers · dto
+    bookings/    domain (estados) · service (colocar y validar; canales panel/público) · repo · handlers · dto
+    public/      API pública por slug: perfil, disponibilidad, reservar, gestionar con token
+  rate_limit.rs  cuotas por IP (autenticación, lectura pública, escritura pública)
   serde_time.rs  horas "HH:MM" en JSON
 ```
 
@@ -85,6 +87,7 @@ features/     una carpeta por funcionalidad:
   availability/ bloqueos (TimeBlocksCard) y vista previa de disponibilidad
   bookings/     agenda del día, nueva reserva, reprogramar, cancelar (lógica en agenda.ts)
   customers/    listado, ficha e historial
+  public-booking/ página pública /b/:slug (pasos) y "gestionar mi reserva"
   dashboard/    layout del panel e inicio
 pages/        páginas que no pertenecen a una feature (inicio, 404)
 components/   ui/ (shadcn/ui, generado) y componentes compartidos (FormField, NativeSelect…)
@@ -172,3 +175,10 @@ sequenceDiagram
 
 La comprobación de la aplicación da mensajes claros; la restricción `EXCLUDE` es la garantía cuando dos
 peticiones compiten por el mismo hueco.
+
+## Página pública
+
+`/b/:slug` es parte de la misma SPA, sin sesión. El backend resuelve la empresa por el slug y abre la misma
+transacción con RLS que el panel (`db::begin_tenant_tx`). La creación de reservas es una sola función
+(`bookings::service::create_booking`) con dos canales: `Staff` (panel: fuera de rejilla y sin antelación) y
+`Public` (cliente: solo horas ofrecidas, con antelación mínima y máxima).

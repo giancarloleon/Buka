@@ -4,6 +4,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F3.5 Página pública de reservas
+- Página `/b/<slug>` por negocio: servicios con precio, profesional o "cualquiera", día y hora, datos y
+  confirmación. Diseñada para móvil.
+- API pública por slug con contrato mínimo; reglas de cliente (solo horas ofrecidas, antelación mínima y máxima).
+- Enlace secreto para ver o cancelar la reserva, enviado por email si el cliente lo indica.
+- Cuotas por IP separadas para lectura y escritura pública.
+- Enlace a la página pública desde Configuración.
+- Hook de pre-commit que comprueba el formato.
+- 135 tests de backend y 76 de frontend.
+
+### Fixed
+- Los errores de validación de objetos anidados (p. ej. `customer`) se perdían: ahora llegan como `customer.phone`.
+- El CI de la F3.4 falló por formato (cambio sin `cargo fmt`); corregido y prevenido con el hook.
+
 ### Added — F3.4 Reservas y clientes
 - Clientes por empresa con búsqueda, ficha e historial.
 - Reservas desde el panel: hora libre o manual, empleado concreto o "cualquiera", cliente existente o nuevo.

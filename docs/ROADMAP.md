@@ -9,7 +9,8 @@
 - [x] **F3.3** Horarios de empleado, descansos, bloqueos manuales y motor de disponibilidad (zonas horarias, DST, anticipación).
 - [x] **F3.4** Reservas: crear, reprogramar, cancelar, estados, concurrencia (EXCLUDE) e historial; clientes.
   Pendiente: limitar a cada empleado a sus propias reservas (requiere enlazar empleado ↔ cuenta, con invitaciones).
-- [ ] **F3.5** Página pública `/b/:slug` y reserva sin cuenta.
+- [x] **F3.5** Página pública `/b/:slug` y reserva sin cuenta, con enlace para ver o cancelar.
+  Pendiente: reprogramar desde el enlace del cliente; verificación de teléfono/email si aparece abuso.
 - [ ] **F3.6** Panel: resumen, calendario, próximas citas, clientes e indicadores.
 - [ ] **F3.7** Landing, sistema de diseño completo y accesibilidad.
 - [ ] **Fase 4 — Revisión:** tests, lint, auditorías y revisión de seguridad.

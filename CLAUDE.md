@@ -10,6 +10,8 @@ y una SPA React + TypeScript estricto. Fase actual: ver `docs/ROADMAP.md`.
 - Infra: `docker compose up -d` (Postgres en 5432, Mailpit en 8025).
 - Backend (`backend/`): `cargo run`, `cargo test` (los tests de integración necesitan `DATABASE_URL` y Postgres),
   `cargo clippy --all-targets -- -D warnings`, `cargo fmt --all`.
+- Hook de formato: `git config core.hooksPath .githooks` (una vez por clon). Ejecutar `cargo fmt` y
+  `pnpm format` antes de cada commit.
 - Migración nueva: `sqlx migrate add -r <nombre> --source backend/migrations` y después `cargo test`.
 - Frontend (`frontend/`): `pnpm dev`, `pnpm test`, `pnpm lint`, `pnpm format`, `pnpm build` (incluye `tsc`).
 
@@ -19,6 +21,8 @@ y una SPA React + TypeScript estricto. Fase actual: ver `docs/ROADMAP.md`.
   Cada tabla de negocio nueva lleva política RLS + `GRANT` a `reservapro_tenant` en su migración.
 - **Permisos:** cada handler de negocio llama a `ctx.require(Permission::…)`; los permisos nuevos se añaden a la
   matriz de `authz.rs`, con su test.
+- **API pública** (`modules/public`): contrato mínimo, sin datos de contacto internos; la empresa sale del slug y
+  todo corre en `db::begin_tenant_tx`. Cuotas de `rate_limit.rs` propias.
 - **DTOs de entrada:** `#[serde(deny_unknown_fields)]` + `validator`, extraídos con `ValidatedJson<T>`.
 - **Autorización** en el backend, en cada handler; ocultar botones en el frontend no protege nada.
 - **Errores:** los handlers devuelven `AppResult<T>`; nunca exponer detalles internos al cliente.

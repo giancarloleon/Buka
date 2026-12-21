@@ -131,3 +131,26 @@ Content-Type: application/json
   "tenant": { "id": "…", "slug": "barberia-centro", "name": "Barbería Centro", "role": "owner" }
 }
 ```
+
+## API pública (`/api/v1/public/{slug}`)
+
+Sin sesión. La empresa se identifica por el slug de la URL; un slug desconocido responde 404. Las mutaciones
+también exigen el token CSRF (la SPA lo gestiona sola).
+
+| Método | Ruta | Límite por IP | Descripción |
+|---|---|---|---|
+| GET | `/public/{slug}` | lectura (60, ≈2/s) | Negocio, servicios activos con empleados y nombres de empleados |
+| GET | `/public/{slug}/availability?service_id&date&employee_id` | lectura | Horas libres para clientes |
+| POST | `/public/{slug}/bookings` | escritura (5, ≈5/min) | Reserva del cliente; devuelve `manage_token` |
+| GET | `/public/{slug}/bookings/{id}?token=` | lectura | Ver la reserva con el token de su enlace |
+| POST | `/public/{slug}/bookings/{id}/cancel` | escritura | `{ token }`; cancela si aún no ha empezado |
+
+Reglas:
+- Solo se exponen datos públicos: nunca emails o teléfonos de empleados ni datos de otros clientes.
+- El cliente solo puede reservar **horas ofrecidas** (rejilla) entre `ahora + min_advance_minutes` y
+  `hoy + max_advance_days`. Otra hora → `422 starts_at`; ocupada → `409`.
+- `customer.phone` es obligatorio; `customer.email` es opcional y, si se da, se envía la confirmación con el
+  enlace `…/b/{slug}/reserva/{id}?token=…`.
+- La ficha de cliente existente solo se reutiliza si coinciden **email y teléfono**; si no, se crea otra.
+- Token incorrecto = `404` (no revela si la reserva existe). Se guarda solo su SHA-256.
+- Los errores de campos anidados usan rutas con punto: `customer.phone`.

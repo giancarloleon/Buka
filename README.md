@@ -4,8 +4,8 @@ Plataforma SaaS multiempresa para gestionar reservas y operaciones comerciales.
 Primer mercado: barberías y peluquerías. La arquitectura admite añadir canchas
 deportivas, restaurantes y otros negocios basados en citas.
 
-> Estado: **F3.4 completada** — negocios, roles, catálogo, horarios, disponibilidad, reservas sin
-> solapamientos y clientes. Próximo: página pública de reservas (F3.5). Ver [ROADMAP](docs/ROADMAP.md).
+> Estado: **F3.5 completada** — panel completo (catálogo, horarios, agenda, clientes) y página pública de
+> reservas por negocio. Próximo: panel con calendario e indicadores (F3.6). Ver [ROADMAP](docs/ROADMAP.md).
 
 ## Stack
 

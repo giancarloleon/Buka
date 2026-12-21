@@ -56,9 +56,21 @@ Tests: `tenants.rs::admin_can_update_but_employee_cannot`, `revoking_membership_
 - **Limitación conocida:** todos los roles pueden gestionar todas las reservas de su empresa. Restringir a
   un empleado a las suyas requiere enlazar empleado ↔ cuenta (pendiente, con invitaciones).
 
+## Página pública
+- Endpoints separados del panel con un contrato mínimo (sin datos de contacto de empleados ni de otros
+  clientes). Test: `profile_exposes_only_public_data`.
+- Enlace "gestionar mi reserva" con token aleatorio de 256 bits; solo se guarda el SHA-256; token incorrecto
+  = 404. Los logs registran solo la ruta, no la query. Test: `manage_link_shows_and_cancels_the_booking`.
+- Un visitante no puede añadir reservas a la ficha de otro cliente conociendo solo su email: hace falta que
+  coincidan email y teléfono. Test: `customer_matching_requires_email_and_phone`.
+- Los DTO rechazan campos extra (un cliente no puede fijar `status`). CSRF también en las mutaciones públicas.
+- **Riesgo residual:** sin verificación de teléfono o email, alguien puede reservar con datos falsos. Lo
+  mitigan el límite por IP y la cancelación desde el panel; se evaluará captcha o verificación si aparece abuso.
+
 ## Abuso
-- Rate limiting por IP en registro, login y recuperación de contraseña: ráfaga de 10, una petición más cada 6 s.
-  Devuelve 429 con `Retry-After`. Test: `login_is_rate_limited_per_ip`.
+- Rate limiting por IP (`rate_limit.rs`), con contadores separados por grupo de rutas:
+  autenticación 10 seguidas y ≈10/min; reservas públicas 5 y ≈5/min; lectura pública 60 y ≈2/s.
+  Devuelve 429 con `Retry-After`. Tests: `login_is_rate_limited_per_ip`, `public_booking_is_rate_limited`.
 - `X-Forwarded-For` solo se tiene en cuenta con `TRUST_PROXY_HEADERS=true` (detrás de un proxy propio, que
   añade la IP real al final). Sin esa opción se usa la IP de la conexión: la cabecera es falsificable.
 - El contador vive en memoria del proceso; con varias réplicas, cada una cuenta por separado. Si se
@@ -75,7 +87,6 @@ Tests: `tenants.rs::admin_can_update_but_employee_cannot`, `revoking_membership_
 - Content-Security-Policy y cabeceras de seguridad en el reverse proxy.
 - Verificación de email en el registro.
 - Gestión de sesiones activas (ver y cerrar sesiones abiertas).
-- Rate limiting de la página pública de reservas (F3.5).
 
 ## Reportar vulnerabilidades
 Por definir antes del lanzamiento (dirección de contacto privada).

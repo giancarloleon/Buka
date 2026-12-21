@@ -62,5 +62,15 @@ sqlx migrate add -r crear_tenants --source backend/migrations
 Las migraciones se embeben en el binario (`sqlx::migrate!`) y se aplican al arrancar. Una migración ya
 fusionada no se edita: los cambios se hacen con una migración nueva.
 
+## Hook de pre-commit
+Comprueba el formato (Rust y frontend) antes de cada commit, igual que el CI. Actívalo una vez por clon:
+```bash
+git config core.hooksPath .githooks
+```
+
+## Página pública en local
+Con la API y Vite en marcha, la página de un negocio está en `http://localhost:5173/b/<slug>` (el enlace
+aparece en Configuración). Los correos de confirmación llegan a Mailpit.
+
 ## Flujo de trabajo
 Rama → commits pequeños (Conventional Commits) → PR → CI en verde → merge.
