@@ -4,7 +4,8 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        CreateEmployeeRequest, EmployeeResponse, EmployeeServicesRequest, UpdateEmployeeRequest,
+        CreateEmployeeRequest, EmployeeResponse, EmployeeScheduleResponse, EmployeeServicesRequest,
+        UpdateEmployeeRequest,
     },
     repo::{self, OwnedTable},
 };
@@ -12,6 +13,7 @@ use crate::{
     authz::{Permission, TenantCtx},
     error::{AppError, AppResult, FieldError},
     extract::{IdPath, ValidatedJson},
+    modules::branches::repo::{self as branches_repo, WeeklyOwner},
     state::AppState,
 };
 
@@ -161,4 +163,50 @@ pub async fn put_services(
     let employee = repo::find(&mut tx, ctx.tenant_id, id).await?.ok_or(AppError::NotFound)?;
     tx.commit().await?;
     Ok(Json(employee))
+}
+
+#[utoipa::path(get, path = "/api/v1/employees/{id}/schedule", tag = "employees",
+    responses((status = 200, body = EmployeeScheduleResponse), (status = 404)))]
+pub async fn get_schedule(
+    State(s): State<AppState>,
+    ctx: TenantCtx,
+    IdPath(id): IdPath,
+) -> AppResult<Json<EmployeeScheduleResponse>> {
+    ctx.require(Permission::CatalogRead)?;
+    let mut tx = ctx.begin(&s.db).await?;
+    repo::find(&mut tx, ctx.tenant_id, id).await?.ok_or(AppError::NotFound)?;
+    let intervals =
+        branches_repo::weekly(&mut tx, ctx.tenant_id, WeeklyOwner::Employee(id)).await?;
+    tx.commit().await?;
+    Ok(Json(EmployeeScheduleResponse { uses_business_hours: intervals.is_empty(), intervals }))
+}
+
+/// Sustituye el horario semanal del empleado. Una lista vacía vuelve al horario del local.
+#[utoipa::path(put, path = "/api/v1/employees/{id}/schedule", tag = "employees",
+    request_body = crate::modules::branches::dto::BusinessHours,
+    responses((status = 200, body = EmployeeScheduleResponse), (status = 403), (status = 404), (status = 422)))]
+pub async fn put_schedule(
+    State(s): State<AppState>,
+    ctx: TenantCtx,
+    IdPath(id): IdPath,
+    ValidatedJson(req): ValidatedJson<crate::modules::branches::dto::BusinessHours>,
+) -> AppResult<Json<EmployeeScheduleResponse>> {
+    use crate::modules::branches::domain::{Interval, validate_week};
+    ctx.require(Permission::CatalogWrite)?;
+    let intervals: Vec<Interval> = req.intervals.iter().copied().map(Into::into).collect();
+    validate_week(&intervals).map_err(AppError::Validation)?;
+
+    let mut tx = ctx.begin(&s.db).await?;
+    repo::find(&mut tx, ctx.tenant_id, id).await?.ok_or(AppError::NotFound)?;
+    branches_repo::replace_weekly(
+        &mut tx,
+        ctx.tenant_id,
+        WeeklyOwner::Employee(id),
+        &req.intervals,
+    )
+    .await?;
+    let intervals =
+        branches_repo::weekly(&mut tx, ctx.tenant_id, WeeklyOwner::Employee(id)).await?;
+    tx.commit().await?;
+    Ok(Json(EmployeeScheduleResponse { uses_business_hours: intervals.is_empty(), intervals }))
 }

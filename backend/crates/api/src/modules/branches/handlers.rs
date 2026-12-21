@@ -108,7 +108,7 @@ pub async fn get_hours(
     ctx.require(Permission::CatalogRead)?;
     let mut tx = ctx.begin(&s.db).await?;
     repo::find(&mut tx, ctx.tenant_id, id).await?.ok_or(AppError::NotFound)?;
-    let intervals = repo::hours(&mut tx, ctx.tenant_id, id).await?;
+    let intervals = repo::weekly(&mut tx, ctx.tenant_id, repo::WeeklyOwner::Branch(id)).await?;
     tx.commit().await?;
     Ok(Json(BusinessHours { intervals }))
 }
@@ -128,17 +128,19 @@ pub async fn put_hours(
 
     let mut tx = ctx.begin(&s.db).await?;
     repo::find(&mut tx, ctx.tenant_id, id).await?.ok_or(AppError::NotFound)?;
-    repo::replace_hours(&mut tx, ctx.tenant_id, id, &req.intervals).await.map_err(|e| {
-        if is_exclusion_violation(&e, "business_hours_no_overlap") {
-            AppError::Validation(vec![crate::error::FieldError {
-                field: "intervals".into(),
-                message: "Hay tramos que se solapan".into(),
-            }])
-        } else {
-            e.into()
-        }
-    })?;
-    let intervals = repo::hours(&mut tx, ctx.tenant_id, id).await?;
+    repo::replace_weekly(&mut tx, ctx.tenant_id, repo::WeeklyOwner::Branch(id), &req.intervals)
+        .await
+        .map_err(|e| {
+            if is_exclusion_violation(&e, "business_hours_no_overlap") {
+                AppError::Validation(vec![crate::error::FieldError {
+                    field: "intervals".into(),
+                    message: "Hay tramos que se solapan".into(),
+                }])
+            } else {
+                e.into()
+            }
+        })?;
+    let intervals = repo::weekly(&mut tx, ctx.tenant_id, repo::WeeklyOwner::Branch(id)).await?;
     tx.commit().await?;
     Ok(Json(BusinessHours { intervals }))
 }

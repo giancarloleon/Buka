@@ -62,3 +62,13 @@ pub struct EmployeeServicesRequest {
     #[validate(length(max = 500, message = "Demasiados servicios"))]
     pub service_ids: Vec<Uuid>,
 }
+
+/// Horario semanal propio del empleado (mismo formato que el del local).
+/// Lista vacía = trabaja en el horario del local. Si tiene tramos, los días sin
+/// tramos libra, y los huecos entre tramos de un día son sus descansos.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EmployeeScheduleResponse {
+    pub intervals: Vec<crate::modules::branches::dto::HoursInterval>,
+    /// `true` si usa el horario del local (no tiene horario propio).
+    pub uses_business_hours: bool,
+}

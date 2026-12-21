@@ -93,47 +93,71 @@ pub async fn delete(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> sqlx:
     Ok(result.rows_affected() == 1)
 }
 
-pub async fn hours(
+/// Dueño de un horario semanal: el local (sucursal) o un empleado. Ambos usan
+/// el mismo formato y las mismas reglas, así que comparten el SQL.
+#[derive(Clone, Copy)]
+pub enum WeeklyOwner {
+    Branch(Uuid),
+    Employee(Uuid),
+}
+
+impl WeeklyOwner {
+    fn id(self) -> Uuid {
+        match self {
+            Self::Branch(id) | Self::Employee(id) => id,
+        }
+    }
+}
+
+pub async fn weekly(
     conn: &mut PgConnection,
     tenant_id: Uuid,
-    branch_id: Uuid,
+    owner: WeeklyOwner,
 ) -> sqlx::Result<Vec<HoursInterval>> {
-    sqlx::query_as(
-        "SELECT weekday, opens_at, closes_at FROM business_hours
-         WHERE tenant_id = $1 AND branch_id = $2 ORDER BY weekday, opens_at",
-    )
-    .bind(tenant_id)
-    .bind(branch_id)
-    .fetch_all(conn)
-    .await
+    let sql = match owner {
+        WeeklyOwner::Branch(_) => {
+            "SELECT weekday, opens_at, closes_at FROM business_hours
+             WHERE tenant_id = $1 AND branch_id = $2 ORDER BY weekday, opens_at"
+        }
+        WeeklyOwner::Employee(_) => {
+            "SELECT weekday, opens_at, closes_at FROM employee_schedules
+             WHERE tenant_id = $1 AND employee_id = $2 ORDER BY weekday, opens_at"
+        }
+    };
+    sqlx::query_as(sql).bind(tenant_id).bind(owner.id()).fetch_all(conn).await
 }
 
 /// Sustituye el horario completo (borrar + insertar en la misma transacción).
-pub async fn replace_hours(
+pub async fn replace_weekly(
     conn: &mut PgConnection,
     tenant_id: Uuid,
-    branch_id: Uuid,
+    owner: WeeklyOwner,
     intervals: &[HoursInterval],
 ) -> sqlx::Result<()> {
-    sqlx::query("DELETE FROM business_hours WHERE tenant_id = $1 AND branch_id = $2")
-        .bind(tenant_id)
-        .bind(branch_id)
-        .execute(&mut *conn)
-        .await?;
+    let (delete, insert) = match owner {
+        WeeklyOwner::Branch(_) => (
+            "DELETE FROM business_hours WHERE tenant_id = $1 AND branch_id = $2",
+            "INSERT INTO business_hours (tenant_id, branch_id, weekday, opens_at, closes_at)
+             SELECT $1, $2, w, o, c FROM unnest($3::smallint[], $4::time[], $5::time[]) AS t(w, o, c)",
+        ),
+        WeeklyOwner::Employee(_) => (
+            "DELETE FROM employee_schedules WHERE tenant_id = $1 AND employee_id = $2",
+            "INSERT INTO employee_schedules (tenant_id, employee_id, weekday, opens_at, closes_at)
+             SELECT $1, $2, w, o, c FROM unnest($3::smallint[], $4::time[], $5::time[]) AS t(w, o, c)",
+        ),
+    };
+    sqlx::query(delete).bind(tenant_id).bind(owner.id()).execute(&mut *conn).await?;
 
     let weekdays: Vec<i16> = intervals.iter().map(|i| i.weekday).collect();
     let opens: Vec<chrono::NaiveTime> = intervals.iter().map(|i| i.opens_at).collect();
     let closes: Vec<chrono::NaiveTime> = intervals.iter().map(|i| i.closes_at).collect();
-    sqlx::query(
-        "INSERT INTO business_hours (tenant_id, branch_id, weekday, opens_at, closes_at)
-         SELECT $1, $2, w, o, c FROM unnest($3::smallint[], $4::time[], $5::time[]) AS t(w, o, c)",
-    )
-    .bind(tenant_id)
-    .bind(branch_id)
-    .bind(weekdays)
-    .bind(opens)
-    .bind(closes)
-    .execute(conn)
-    .await?;
+    sqlx::query(insert)
+        .bind(tenant_id)
+        .bind(owner.id())
+        .bind(weekdays)
+        .bind(opens)
+        .bind(closes)
+        .execute(conn)
+        .await?;
     Ok(())
 }

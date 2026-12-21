@@ -19,4 +19,5 @@ pub fn router() -> Router<AppState> {
             get(handlers::get).patch(handlers::update).delete(handlers::delete),
         )
         .route("/employees/{id}/services", put(handlers::put_services))
+        .route("/employees/{id}/schedule", get(handlers::get_schedule).put(handlers::put_schedule))
 }

@@ -2,7 +2,7 @@
 
 use axum::{
     Json,
-    extract::{FromRequest, FromRequestParts, Path, Request, rejection::JsonRejection},
+    extract::{FromRequest, FromRequestParts, Path, Query, Request, rejection::JsonRejection},
     http::request::Parts,
 };
 use serde::de::DeserializeOwned;
@@ -43,5 +43,19 @@ impl<S: Send + Sync> FromRequestParts<S> for IdPath {
         let Path(id) =
             Path::<Uuid>::from_request_parts(parts, state).await.map_err(|_| AppError::NotFound)?;
         Ok(Self(id))
+    }
+}
+
+/// Como `Query<T>`, pero con el formato de error uniforme (400 en JSON).
+pub struct ApiQuery<T>(pub T);
+
+impl<S: Send + Sync, T: DeserializeOwned> FromRequestParts<S> for ApiQuery<T> {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let Query(value) = Query::<T>::from_request_parts(parts, state)
+            .await
+            .map_err(|e| AppError::BadRequest(e.body_text()))?;
+        Ok(Self(value))
     }
 }

@@ -59,6 +59,12 @@ const REQUEST_ID_HEADER: HeaderName = HeaderName::from_static("x-request-id");
         modules::employees::handlers::update,
         modules::employees::handlers::delete,
         modules::employees::handlers::put_services,
+        modules::employees::handlers::get_schedule,
+        modules::employees::handlers::put_schedule,
+        modules::time_blocks::handlers::list,
+        modules::time_blocks::handlers::create,
+        modules::time_blocks::handlers::delete,
+        modules::availability::handlers::get,
     ),
     components(schemas(
         modules::health::HealthResponse,
@@ -80,6 +86,8 @@ pub fn build(state: AppState) -> Router {
         .merge(modules::branches::router())
         .merge(modules::services::router())
         .merge(modules::employees::router())
+        .merge(modules::time_blocks::router())
+        .merge(modules::availability::router())
         .layer(middleware::from_fn(auth::csrf::require_csrf));
 
     Router::new()

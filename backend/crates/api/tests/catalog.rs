@@ -504,7 +504,15 @@ async fn database_layers_block_cross_tenant_rows(pool: PgPool) {
         .expect("uuid");
 
     let mut tx = begin_tenant_tx(&pool, tenant_b).await.expect("tx");
-    for table in ["branches", "services", "employees", "employee_services", "business_hours"] {
+    for table in [
+        "branches",
+        "services",
+        "employees",
+        "employee_services",
+        "business_hours",
+        "employee_schedules",
+        "time_blocks",
+    ] {
         let foreign: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE tenant_id <> $1"
         )))

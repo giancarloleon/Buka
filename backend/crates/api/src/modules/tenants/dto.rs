@@ -15,6 +15,12 @@ pub struct TenantResponse {
     pub business_type: BusinessType,
     pub timezone: String,
     pub currency: String,
+    /// Cada cuántos minutos se ofrecen horas de inicio.
+    pub slot_interval_minutes: i32,
+    /// Antelación mínima para reservar, en minutos.
+    pub min_advance_minutes: i32,
+    /// Hasta cuántos días vista se puede reservar.
+    pub max_advance_days: i32,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -29,4 +35,22 @@ pub struct UpdateTenantRequest {
     pub timezone: Option<String>,
     #[validate(custom(function = "validate_currency"))]
     pub currency: Option<String>,
+    #[validate(custom(function = "validate_slot_interval"))]
+    pub slot_interval_minutes: Option<i32>,
+    #[validate(range(min = 0, max = 10080, message = "Entre 0 minutos y 7 días"))]
+    pub min_advance_minutes: Option<i32>,
+    #[validate(range(min = 1, max = 365, message = "Entre 1 y 365 días"))]
+    pub max_advance_days: Option<i32>,
+}
+
+/// Intervalos permitidos (deben coincidir con el CHECK de la base de datos).
+pub const SLOT_INTERVALS: [i32; 6] = [5, 10, 15, 20, 30, 60];
+
+fn validate_slot_interval(value: i32) -> Result<(), validator::ValidationError> {
+    if SLOT_INTERVALS.contains(&value) {
+        Ok(())
+    } else {
+        Err(validator::ValidationError::new("slot_interval")
+            .with_message("Usa 5, 10, 15, 20, 30 o 60 minutos".into()))
+    }
 }
