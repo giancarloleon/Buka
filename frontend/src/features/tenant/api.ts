@@ -1,0 +1,40 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { z } from 'zod'
+import { apiRequest } from '@/shared/api/client'
+import { meQueryKey } from '@/features/auth/api'
+
+export const tenantSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  name: z.string(),
+  business_type: z.enum(['barbershop', 'hair_salon']),
+  timezone: z.string(),
+  currency: z.string(),
+  created_at: z.string(),
+  updated_at: z.string(),
+})
+export type Tenant = z.infer<typeof tenantSchema>
+
+const tenantQueryKey = ['tenant', 'current'] as const
+
+export function useTenant() {
+  return useQuery({
+    queryKey: tenantQueryKey,
+    queryFn: () => apiRequest('/api/v1/tenant', tenantSchema),
+  })
+}
+
+export type TenantUpdate = Partial<Pick<Tenant, 'name' | 'timezone' | 'currency'>>
+
+export function useUpdateTenant() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (changes: TenantUpdate) =>
+      apiRequest('/api/v1/tenant', tenantSchema, { method: 'PATCH', body: changes }),
+    onSuccess: (tenant) => {
+      queryClient.setQueryData(tenantQueryKey, tenant)
+      // El nombre aparece en la cabecera, que lee de /me.
+      void queryClient.invalidateQueries({ queryKey: meQueryKey })
+    },
+  })
+}

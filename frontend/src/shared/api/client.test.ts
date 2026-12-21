@@ -1,17 +1,20 @@
 import { z } from 'zod'
-import { ApiError, apiRequest } from './client'
+import { ApiError, apiRequest, resetCsrfTokenForTests } from './client'
 
 const schema = z.object({ status: z.literal('ok') })
 
-function mockFetch(status: number, body: unknown) {
-  return vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-    new Response(JSON.stringify(body), {
-      status,
-      headers: { 'Content-Type': 'application/json' },
-    }),
-  )
+function json(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
 }
 
+function mockFetch(status: number, body: unknown) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json(status, body))
+}
+
+beforeEach(() => resetCsrfTokenForTests())
 afterEach(() => vi.restoreAllMocks())
 
 describe('apiRequest', () => {
@@ -48,5 +51,57 @@ describe('apiRequest', () => {
   it('informa de errores de red', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
     await expect(apiRequest('/x', schema)).rejects.toMatchObject({ code: 'network_error' })
+  })
+
+  it('acepta 204 sin cuerpo', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      String(input).endsWith('/csrf')
+        ? json(200, { csrf_token: 'tok' })
+        : new Response(null, { status: 204 }),
+    )
+    await expect(apiRequest('/x', z.null(), { method: 'POST' })).resolves.toBeNull()
+  })
+})
+
+describe('CSRF', () => {
+  it('pide el token una vez y lo envía en las mutaciones', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      String(input).endsWith('/api/v1/auth/csrf')
+        ? json(200, { csrf_token: 'tok-1' })
+        : json(200, { status: 'ok' }),
+    )
+
+    await apiRequest('/a', schema, { method: 'POST', body: {} })
+    await apiRequest('/b', schema, { method: 'PATCH', body: {} })
+
+    const urls = spy.mock.calls.map(([input]) => String(input))
+    expect(urls.filter((u) => u.endsWith('/csrf'))).toHaveLength(1)
+    const headers = spy.mock.calls[1]?.[1]?.headers as Record<string, string>
+    expect(headers['X-CSRF-Token']).toBe('tok-1')
+  })
+
+  it('no envía token en peticiones GET', async () => {
+    const spy = mockFetch(200, { status: 'ok' })
+    await apiRequest('/a', schema)
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('renueva el token y reintenta una vez si el servidor lo rechaza', async () => {
+    let csrfCalls = 0
+    let postCalls = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).endsWith('/csrf')) {
+        csrfCalls += 1
+        return json(200, { csrf_token: `tok-${csrfCalls}` })
+      }
+      postCalls += 1
+      return postCalls === 1
+        ? json(403, { error: { code: 'csrf_invalid', message: 'x' } })
+        : json(200, { status: 'ok' })
+    })
+
+    await expect(apiRequest('/a', schema, { method: 'POST' })).resolves.toEqual({ status: 'ok' })
+    expect(csrfCalls).toBe(2)
+    expect(postCalls).toBe(2)
   })
 })

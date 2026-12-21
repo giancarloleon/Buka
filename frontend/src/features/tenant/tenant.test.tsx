@@ -1,0 +1,48 @@
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { meReply, mockApi, renderApp } from '@/test/utils'
+
+const tenant = {
+  id: 't1',
+  slug: 'barberia-centro',
+  name: 'Barbería Centro',
+  business_type: 'barbershop',
+  timezone: 'America/Lima',
+  currency: 'PEN',
+  created_at: '2026-12-21T00:00:00Z',
+  updated_at: '2026-12-21T00:00:00Z',
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('configuración del negocio', () => {
+  it('el propietario puede editar y guardar', async () => {
+    const calls = mockApi({
+      'GET /api/v1/auth/me': meReply('owner'),
+      'GET /api/v1/tenant': { status: 200, body: tenant },
+      'PATCH /api/v1/tenant': (body) => ({ status: 200, body: { ...tenant, ...(body as object) } }),
+    })
+    renderApp('/app/settings')
+
+    const name = await screen.findByLabelText('Nombre del negocio')
+    await screen.findByDisplayValue('Barbería Centro')
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Barbería Norte')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument()
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({ name: 'Barbería Norte' })
+  })
+
+  it('un empleado ve los datos pero no puede editarlos', async () => {
+    mockApi({
+      'GET /api/v1/auth/me': meReply('employee'),
+      'GET /api/v1/tenant': { status: 200, body: tenant },
+    })
+    renderApp('/app/settings')
+
+    expect(await screen.findByDisplayValue('Barbería Centro')).toBeDisabled()
+    expect(screen.getByText(/Solo el propietario o un administrador/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument()
+  })
+})

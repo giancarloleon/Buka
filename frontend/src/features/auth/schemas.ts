@@ -1,0 +1,67 @@
+/**
+ * Esquemas Zod del área de autenticación.
+ *
+ * Las reglas replican las del backend para dar feedback inmediato, pero el
+ * backend sigue siendo la autoridad: sus errores se muestran en los campos.
+ */
+import { z } from 'zod'
+
+const email = z.string().trim().min(1, 'Introduce tu email').email('Email no válido')
+const newPassword = z
+  .string()
+  .min(8, 'Mínimo 8 caracteres')
+  .max(128, 'Máximo 128 caracteres')
+const displayName = z.string().trim().min(1, 'Campo obligatorio').max(120, 'Máximo 120 caracteres')
+
+export const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/
+
+export const loginSchema = z.object({
+  email,
+  password: z.string().min(1, 'Introduce tu contraseña'),
+})
+export type LoginValues = z.infer<typeof loginSchema>
+
+export const businessTypes = [
+  { value: 'barbershop', label: 'Barbería' },
+  { value: 'hair_salon', label: 'Peluquería' },
+] as const
+
+export const registerSchema = z.object({
+  full_name: displayName,
+  email,
+  password: newPassword,
+  business_name: displayName,
+  business_slug: z
+    .string()
+    .regex(SLUG_PATTERN, 'De 3 a 63 letras minúsculas, números o guiones (sin guion al inicio ni al final)'),
+  business_type: z.enum(['barbershop', 'hair_salon']),
+  timezone: z.string().min(1, 'Elige una zona horaria'),
+  currency: z.string().regex(/^[A-Z]{3}$/, 'Elige una moneda'),
+})
+export type RegisterValues = z.infer<typeof registerSchema>
+
+export const forgotPasswordSchema = z.object({ email })
+export type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>
+
+export const resetPasswordSchema = z
+  .object({
+    new_password: newPassword,
+    confirm_password: z.string(),
+  })
+  .refine((v) => v.new_password === v.confirm_password, {
+    path: ['confirm_password'],
+    message: 'Las contraseñas no coinciden',
+  })
+export type ResetPasswordValues = z.infer<typeof resetPasswordSchema>
+
+/** Convierte el nombre del negocio en un slug para la URL pública. */
+export function slugify(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 63)
+    .replace(/-+$/g, '')
+}
