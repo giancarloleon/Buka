@@ -1,6 +1,6 @@
 /**
  * Recorrido completo con navegador real: un cliente reserva en la página pública,
- * el negocio la ve en su agenda y el cliente la cancela con su enlace.
+ * el negocio la ve en su agenda y el cliente la cambia de día y la cancela con su enlace.
  */
 import { expect, test } from '@playwright/test'
 import { OWNER_STATE, readBusiness } from './fixtures.ts'
@@ -40,14 +40,22 @@ test('un cliente reserva online y el negocio lo ve en su agenda @mobile', async 
   await expect(row).toBeVisible()
   await expect(row.getByText(new RegExp(`^${time} –`))).toBeVisible()
 
-  // --- Cliente: cancela desde su enlace ---
+  // --- Cliente: la pasa a pasado mañana desde su enlace ---
   await page.goto(manageHref ?? '/')
+  await page.getByRole('button', { name: 'Cambiar fecha u hora' }).click()
+  await page.getByRole('radiogroup', { name: 'Día' }).getByRole('radio').nth(2).click()
+  await page.getByRole('radiogroup', { name: 'Horas disponibles' }).getByRole('radio').first().click()
+  await page.getByRole('button', { name: 'Confirmar cambio' }).click()
+  await expect(page.getByText(/Listo: tu nueva cita es el/)).toBeVisible()
+
+  // --- Cliente: la cancela ---
   await page.getByRole('button', { name: 'Cancelar reserva' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancelar reserva' }).click()
   await expect(page.getByText(/La reserva está cancelada/)).toBeVisible()
 
-  // --- Negocio: la ve cancelada ---
+  // --- Negocio: la ve cancelada en su nuevo día ---
   await panel.reload()
+  await panel.getByRole('button', { name: 'Día siguiente' }).click()
   await panel.getByRole('button', { name: 'Día siguiente' }).click()
   await expect(
     panel.getByRole('listitem').filter({ hasText: customer }).getByText('Cancelada', { exact: true }),

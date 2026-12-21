@@ -16,6 +16,8 @@ const tenant = {
   reminders_enabled: true,
   reminder_hours_before: 24,
   notify_team: true,
+  customer_change_min_hours: 0,
+  customer_max_reschedules: 2,
   created_at: '2026-12-21T00:00:00Z',
   updated_at: '2026-12-21T00:00:00Z',
 }
@@ -101,5 +103,27 @@ describe('configuración del negocio', () => {
       await screen.findByRole('switch', { name: 'Avisar al equipo de las reservas online' }),
     ).toBeDisabled()
     expect(screen.getByLabelText('Enviar el recordatorio')).toBeDisabled()
+  })
+
+  it('el propietario fija el plazo y los cambios de hora del cliente', async () => {
+    const calls = mockApi({
+      'GET /api/v1/auth/me': meReply('owner'),
+      'GET /api/v1/tenant': { status: 200, body: tenant },
+      'PATCH /api/v1/tenant': (body) => ({ status: 200, body: { ...tenant, ...(body as object) } }),
+    })
+    renderApp('/app/settings')
+
+    const deadline = await screen.findByLabelText('Cancelar o cambiar online')
+    expect(deadline).toHaveValue('0')
+    await userEvent.selectOptions(deadline, '24')
+    await userEvent.selectOptions(screen.getByLabelText('Cambios de hora por reserva'), '0')
+    await userEvent.click(screen.getAllByRole('button', { name: 'Guardar' })[0]!)
+
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'PATCH')?.body).toMatchObject({
+        customer_change_min_hours: 24,
+        customer_max_reschedules: 0,
+      }),
+    )
   })
 })

@@ -37,6 +37,8 @@ const availabilitySchema = z.object({
 export const publicBookingSchema = z.object({
   id: z.string(),
   status: z.enum(['pending', 'confirmed', 'cancelled', 'completed', 'no_show']),
+  service_id: z.string(),
+  employee_id: z.string(),
   starts_at: z.string(),
   ends_at: z.string(),
   timezone: z.string(),
@@ -46,6 +48,12 @@ export const publicBookingSchema = z.object({
   customer_name: z.string(),
   price_cents: z.number().int(),
   currency: z.string(),
+  /** Lo que el cliente puede hacer ahora, según las reglas del negocio. */
+  can_cancel: z.boolean(),
+  can_reschedule: z.boolean(),
+  /** Último momento para cancelar o cambiar online. */
+  changes_until: z.string().nullable(),
+  reschedules_left: z.number().int(),
 })
 export type PublicBooking = z.infer<typeof publicBookingSchema>
 
@@ -116,6 +124,29 @@ export function useCancelPublicBooking(slug: string, id: string) {
       }),
     onSuccess: (booking) =>
       queryClient.setQueriesData({ queryKey: ['public', slug, 'booking', id] }, booking),
+  })
+}
+
+export type PublicRescheduleInput = {
+  token: string
+  /** Hora local del negocio, "2027-01-04T09:30". */
+  starts_at: string
+  /** Sin profesional: el primero libre. */
+  employee_id?: string
+}
+
+export function useReschedulePublicBooking(slug: string, id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: PublicRescheduleInput) =>
+      apiRequest(`${base(slug)}/bookings/${id}/reschedule`, publicBookingSchema, {
+        method: 'POST',
+        body: input,
+      }),
+    onSuccess: (booking) =>
+      queryClient.setQueriesData({ queryKey: ['public', slug, 'booking', id] }, booking),
+    // La hora anterior queda libre y la nueva ocupada (o se acaba de ocupar).
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['public', slug, 'availability'] }),
   })
 }
 

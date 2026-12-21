@@ -17,6 +17,8 @@ const tenant = {
   reminders_enabled: true,
   reminder_hours_before: 24,
   notify_team: true,
+  customer_change_min_hours: 0,
+  customer_max_reschedules: 2,
   created_at: '2026-12-21T00:00:00Z',
   updated_at: '2026-12-21T00:00:00Z',
 }
