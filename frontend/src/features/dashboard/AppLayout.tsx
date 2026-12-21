@@ -4,15 +4,20 @@ import {
   Contact,
   LayoutDashboard,
   LogOut,
+  Menu,
   Scissors,
   Settings,
   UserCog,
   Users,
 } from 'lucide-react'
+import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { cn } from 'cn'
 import { NativeSelect } from '@/components/native-select'
+import { SkipLink } from '@/components/skip-link'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useCanManage, useLogout, useMe, useSwitchTenant, useTenants } from '@/features/auth/api'
 
 const roleLabels = { owner: 'Propietario', admin: 'Administrador', employee: 'Empleado' } as const
@@ -35,68 +40,117 @@ export function AppLayout() {
   const canManage = useCanManage()
   const { data: tenants = [] } = useTenants(Boolean(me))
   const switchTenant = useSwitchTenant()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const items = navItems.filter((item) => !item.managersOnly || canManage)
 
   const onLogout = async () => {
     await logout.mutateAsync().catch(() => undefined)
     navigate('/login', { replace: true })
   }
 
+  const tenantSwitcher =
+    me?.tenant && tenants.length > 1 ? (
+      // Pertenece a varias empresas: puede cambiar la activa.
+      <NativeSelect
+        aria-label="Empresa activa"
+        className="h-8 w-auto max-w-48 text-sm"
+        value={me.tenant.id}
+        disabled={switchTenant.isPending}
+        onChange={(e) => switchTenant.mutate(e.target.value, { onSuccess: () => navigate('/app') })}
+      >
+        {tenants.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name}
+          </option>
+        ))}
+      </NativeSelect>
+    ) : (
+      me?.tenant && <span className="truncate text-sm text-muted-foreground">{me.tenant.name}</span>
+    )
+
   return (
     <div className="min-h-svh bg-muted/40">
+      <SkipLink />
       <header className="border-b bg-background">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
+          {/* Móvil: menú lateral con la navegación. */}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="md:hidden"
+            aria-label="Abrir menú"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(true)}
+          >
+            <Menu aria-hidden="true" />
+          </Button>
           <span className="font-semibold tracking-tight">
             Reserva<span className="text-primary">Pro</span>
           </span>
-          {me?.tenant && tenants.length > 1 ? (
-            // Pertenece a varias empresas: puede cambiar la activa.
-            <NativeSelect
-              aria-label="Empresa activa"
-              className="h-8 w-auto max-w-48 text-sm"
-              value={me.tenant.id}
-              disabled={switchTenant.isPending}
-              onChange={(e) => switchTenant.mutate(e.target.value, { onSuccess: () => navigate('/app') })}
-            >
-              {tenants.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </NativeSelect>
-          ) : (
-            me?.tenant && (
-              <span className="hidden truncate text-sm text-muted-foreground sm:inline">
-                {me.tenant.name}
-              </span>
-            )
-          )}
-          <div className="ml-auto flex items-center gap-3">
+          <div className="hidden min-w-0 sm:block">{tenantSwitcher}</div>
+          <div className="ml-auto flex items-center gap-2">
             <div className="hidden text-right text-sm leading-tight sm:block">
               <div className="font-medium">{me?.user.full_name}</div>
               {me?.tenant && (
                 <div className="text-xs text-muted-foreground">{roleLabels[me.tenant.role]}</div>
               )}
             </div>
+            <ThemeToggle />
             <Button variant="ghost" size="sm" onClick={onLogout} disabled={logout.isPending}>
               <LogOut aria-hidden="true" />
-              Salir
+              <span className="hidden sm:inline">Salir</span>
+              <span className="sr-only sm:hidden">Salir</span>
             </Button>
           </div>
         </div>
-        <nav aria-label="Principal" className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4">
-          {navItems
-            .filter((item) => !item.managersOnly || canManage)
-            .map(({ to, label, icon: Icon, end }) => (
+        {/* Escritorio: pestañas. */}
+        <nav aria-label="Principal" className="mx-auto hidden max-w-6xl gap-1 overflow-x-auto px-4 md:flex">
+          {items.map(({ to, label, icon: Icon, end }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              className={({ isActive }) =>
+                cn(
+                  'inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium transition-colors',
+                  isActive
+                    ? 'border-primary text-foreground'
+                    : 'border-transparent text-muted-foreground hover:text-foreground',
+                )
+              }
+            >
+              <Icon aria-hidden="true" className="size-4" />
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+      </header>
+
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <SheetContent side="left" className="w-72">
+          <SheetHeader>
+            <SheetTitle>
+              Reserva<span className="text-primary">Pro</span>
+            </SheetTitle>
+            <SheetDescription>
+              {me?.user.full_name}
+              {me?.tenant && ` · ${roleLabels[me.tenant.role]}`}
+            </SheetDescription>
+          </SheetHeader>
+          <div className="px-4">{tenantSwitcher}</div>
+          <nav aria-label="Principal" className="grid gap-1 px-2">
+            {items.map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}
                 to={to}
                 end={end}
+                onClick={() => setMenuOpen(false)}
                 className={({ isActive }) =>
                   cn(
-                    'inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium transition-colors',
+                    'flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium',
                     isActive
-                      ? 'border-primary text-foreground'
-                      : 'border-transparent text-muted-foreground hover:text-foreground',
+                      ? 'bg-accent text-accent-foreground'
+                      : 'text-muted-foreground hover:bg-accent/60',
                   )
                 }
               >
@@ -104,9 +158,11 @@ export function AppLayout() {
                 {label}
               </NavLink>
             ))}
-        </nav>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-8">
+          </nav>
+        </SheetContent>
+      </Sheet>
+
+      <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 outline-none md:py-8">
         {me && !me.tenant ? (
           <p role="alert" className="text-muted-foreground">
             Tu cuenta no pertenece a ningún negocio. Pide a un administrador que te invite.

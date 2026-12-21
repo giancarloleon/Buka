@@ -10,8 +10,10 @@ import { useResetPassword } from '../api'
 import { AuthLayout } from '../components/AuthLayout'
 import { FormAlert } from '../components/FormAlert'
 import { type ResetPasswordValues, resetPasswordSchema } from '../schemas'
+import { usePageTitle } from '@/shared/lib/use-page-title'
 
 export function ResetPasswordPage() {
+  usePageTitle('Nueva contraseña')
   const [params] = useSearchParams()
   const token = params.get('token') ?? ''
   const reset = useResetPassword()

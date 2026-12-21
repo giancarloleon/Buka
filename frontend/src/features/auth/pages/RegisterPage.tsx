@@ -12,6 +12,7 @@ import { useRegister } from '../api'
 import { AuthLayout } from '../components/AuthLayout'
 import { FormAlert } from '../components/FormAlert'
 import { type RegisterValues, businessTypes, registerSchema, slugify } from '../schemas'
+import { usePageTitle } from '@/shared/lib/use-page-title'
 
 const FIELDS = [
   'full_name',
@@ -25,6 +26,7 @@ const FIELDS = [
 ] as const
 
 export function RegisterPage() {
+  usePageTitle('Registra tu negocio')
   const navigate = useNavigate()
   const registerBusiness = useRegister()
   const [formError, setFormError] = useState<string | null>(null)

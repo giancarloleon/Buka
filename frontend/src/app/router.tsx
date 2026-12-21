@@ -1,4 +1,5 @@
 import { type RouteObject, createBrowserRouter } from 'react-router'
+import { RouteError } from '@/components/route-error'
 import { GuestOnly, RequireAuth } from '@/features/auth/components/RouteGuards'
 import { HomePage } from '@/pages/HomePage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -7,7 +8,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
  * Cada pantalla se descarga al visitarla por primera vez (code splitting):
  * la página de inicio y el login no cargan el código del panel.
  */
-export const routes: RouteObject[] = [
+const pages: RouteObject[] = [
   { path: '/', element: <HomePage /> },
   {
     element: <GuestOnly />,
@@ -124,5 +125,8 @@ export const routes: RouteObject[] = [
   },
   { path: '*', element: <NotFoundPage /> },
 ]
+
+/** Un único límite de errores envuelve todas las rutas. */
+export const routes: RouteObject[] = [{ errorElement: <RouteError />, children: pages }]
 
 export const router = createBrowserRouter(routes)

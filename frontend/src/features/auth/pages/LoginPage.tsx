@@ -10,8 +10,10 @@ import { useLogin } from '../api'
 import { AuthLayout } from '../components/AuthLayout'
 import { FormAlert } from '../components/FormAlert'
 import { type LoginValues, loginSchema } from '../schemas'
+import { usePageTitle } from '@/shared/lib/use-page-title'
 
 export function LoginPage() {
+  usePageTitle('Iniciar sesión')
   const navigate = useNavigate()
   const location = useLocation()
   const login = useLogin()

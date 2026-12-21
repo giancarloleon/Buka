@@ -13,6 +13,8 @@ import { groupByEmployee, isOnLocalDate, wideRange } from './agenda'
 import { CancelBookingDialog, RescheduleDialog } from './BookingActionsDialogs'
 import { BookingRow } from './BookingRow'
 import { NewBookingDialog } from './NewBookingDialog'
+import { usePageTitle } from '@/shared/lib/use-page-title'
+import { ListSkeleton } from '@/components/list-skeleton'
 
 function formatLongDate(date: string): string {
   return new Intl.DateTimeFormat('es', {
@@ -25,6 +27,7 @@ function formatLongDate(date: string): string {
 
 /** Agenda del día por empleado. La vista de calendario completa llega en la F3.6. */
 export function AgendaPage() {
+  usePageTitle('Agenda')
   const { data: branch, isPending } = useMainBranch()
   const unlinked = useIsUnlinkedEmployee()
   if (unlinked) return <UnlinkedNotice />
@@ -85,7 +88,7 @@ function Agenda({ timezone }: { timezone: string }) {
         />
       </div>
 
-      {isPending && <p className="text-sm text-muted-foreground">Cargando reservas…</p>}
+      {isPending && <ListSkeleton label="Cargando reservas" />}
       {isError && <FormAlert message="No se pudieron cargar las reservas." />}
       {data && groups.length === 0 && (
         <EmptyState

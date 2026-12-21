@@ -15,6 +15,7 @@ import { startOfWeek } from '@/features/dashboard/periods'
 import { useEmployees } from '@/features/employees/api'
 import { addDays, formatTime, todayIn } from '@/shared/lib/datetime'
 import { layoutDay, toMinutes, visibleHours } from './layout'
+import { usePageTitle } from '@/shared/lib/use-page-title'
 
 const HOUR_PX = 48
 
@@ -27,6 +28,7 @@ const blockStyles: Record<BookingStatus, string> = {
 }
 
 export function WeekCalendarPage() {
+  usePageTitle('Calendario')
   const { data: branch, isPending } = useMainBranch()
   const unlinked = useIsUnlinkedEmployee()
   if (unlinked) return <UnlinkedNotice />

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 type AuthLayoutProps = {
@@ -12,7 +13,10 @@ type AuthLayoutProps = {
 /** Marco común de las pantallas de acceso: centrado, legible en móvil. */
 export function AuthLayout({ title, description, children, footer }: AuthLayoutProps) {
   return (
-    <div className="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted/60 px-4 py-10">
+    <div className="relative flex min-h-svh flex-col items-center justify-center gap-6 bg-muted/60 px-4 py-10">
+      <div className="absolute top-3 right-3">
+        <ThemeToggle />
+      </div>
       <Link to="/" className="text-xl font-semibold tracking-tight text-foreground">
         Reserva<span className="text-primary">Pro</span>
       </Link>

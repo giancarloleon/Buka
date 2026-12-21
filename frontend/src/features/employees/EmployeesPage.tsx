@@ -13,8 +13,11 @@ import { useServices } from '@/features/services/api'
 import { ApiError } from '@/shared/api/client'
 import { type Employee, useDeleteEmployee, useEmployees } from './api'
 import { EmployeeFormDialog } from './EmployeeFormDialog'
+import { usePageTitle } from '@/shared/lib/use-page-title'
+import { ListSkeleton } from '@/components/list-skeleton'
 
 export function EmployeesPage() {
+  usePageTitle('Empleados')
   const { data: employees, isPending, isError } = useEmployees()
   const { data: services = [] } = useServices()
   const { data: branch } = useMainBranch()
@@ -58,7 +61,7 @@ export function EmployeesPage() {
         )}
       </div>
 
-      {isPending && <p className="text-sm text-muted-foreground">Cargando empleados…</p>}
+      {isPending && <ListSkeleton label="Cargando empleados" />}
       {isError && <FormAlert message="No se pudieron cargar los empleados." />}
 
       {employees?.length === 0 && (

@@ -3,6 +3,7 @@ import { render } from '@testing-library/react'
 import { RouterProvider, createMemoryRouter } from 'react-router'
 import { routes } from '@/app/router'
 import { resetCsrfTokenForTests } from '@/shared/api/client'
+import { ThemeProvider } from '@/shared/theme/ThemeProvider'
 
 type Reply = { status: number; body?: unknown }
 type Handler = Reply | ((body: unknown) => Reply)
@@ -56,9 +57,11 @@ export function renderApp(path: string) {
   })
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </ThemeProvider>,
   )
   return { router, queryClient }
 }

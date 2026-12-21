@@ -9,6 +9,7 @@ import { CancelBookingDialog, RescheduleDialog } from '@/features/bookings/Booki
 import { BookingRow } from '@/features/bookings/BookingRow'
 import { useCustomer } from './api'
 import { CustomerFormDialog } from './CustomerFormDialog'
+import { usePageTitle } from '@/shared/lib/use-page-title'
 
 /** Rango amplio: el historial de un cliente puede abarcar años. */
 const HISTORY_RANGE = { from: '2000-01-01T00:00:00Z', to: '2100-01-01T00:00:00Z' }
@@ -16,6 +17,7 @@ const HISTORY_RANGE = { from: '2000-01-01T00:00:00Z', to: '2100-01-01T00:00:00Z'
 export function CustomerDetailPage() {
   const { id = '' } = useParams()
   const { data: customer, isPending, isError } = useCustomer(id)
+  usePageTitle(customer?.full_name ?? 'Cliente')
   const { data: bookings } = useBookings({ ...HISTORY_RANGE, customerId: id }, Boolean(id))
   const [editing, setEditing] = useState(false)
   const [rescheduling, setRescheduling] = useState<Booking | null>(null)

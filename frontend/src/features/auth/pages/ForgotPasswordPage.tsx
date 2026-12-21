@@ -10,8 +10,10 @@ import { useForgotPassword } from '../api'
 import { AuthLayout } from '../components/AuthLayout'
 import { FormAlert } from '../components/FormAlert'
 import { type ForgotPasswordValues, forgotPasswordSchema } from '../schemas'
+import { usePageTitle } from '@/shared/lib/use-page-title'
 
 export function ForgotPasswordPage() {
+  usePageTitle('Recuperar contraseña')
   const forgot = useForgotPassword()
   const [formError, setFormError] = useState<string | null>(null)
   const {

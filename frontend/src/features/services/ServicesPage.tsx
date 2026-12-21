@@ -12,8 +12,11 @@ import { ApiError } from '@/shared/api/client'
 import { formatMoney } from '@/shared/lib/money'
 import { type Service, useDeleteService, useServices } from './api'
 import { ServiceFormDialog } from './ServiceFormDialog'
+import { usePageTitle } from '@/shared/lib/use-page-title'
+import { ListSkeleton } from '@/components/list-skeleton'
 
 export function ServicesPage() {
+  usePageTitle('Servicios')
   const { data: services, isPending, isError } = useServices()
   const { data: tenant } = useTenant()
   const canManage = useCanManage()
@@ -55,7 +58,7 @@ export function ServicesPage() {
         )}
       </div>
 
-      {isPending && <p className="text-sm text-muted-foreground">Cargando servicios…</p>}
+      {isPending && <ListSkeleton label="Cargando servicios" />}
       {isError && <FormAlert message="No se pudieron cargar los servicios." />}
 
       {services?.length === 0 && (

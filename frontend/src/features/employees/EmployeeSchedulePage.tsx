@@ -9,11 +9,13 @@ import { useMainBranch } from '@/features/branches/api'
 import { WeeklyHoursEditor } from '@/features/branches/WeeklyHoursEditor'
 import { useServices } from '@/features/services/api'
 import { useEmployee, useEmployeeSchedule, useSaveEmployeeSchedule } from './api'
+import { usePageTitle } from '@/shared/lib/use-page-title'
 
 /** Horario, descansos, bloqueos y disponibilidad de un empleado. */
 export function EmployeeSchedulePage() {
   const { id = '' } = useParams()
   const { data: employee, isPending, isError } = useEmployee(id)
+  usePageTitle(employee ? `Agenda de ${employee.display_name}` : 'Empleado')
   const { data: branch, isPending: branchPending } = useMainBranch()
   const { data: services = [] } = useServices()
   // Propietario y administradores editan cualquier agenda; un empleado, la suya.

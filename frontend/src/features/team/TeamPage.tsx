@@ -26,6 +26,7 @@ import {
   useRemoveMember,
   useRevokeInvitation,
 } from './api'
+import { usePageTitle } from '@/shared/lib/use-page-title'
 
 const inviteSchema = z.object({
   email: z.string().trim().min(1, 'Introduce un email').email('Email no válido'),
@@ -35,6 +36,7 @@ const inviteSchema = z.object({
 type InviteValues = z.infer<typeof inviteSchema>
 
 export function TeamPage() {
+  usePageTitle('Equipo')
   const { data: me } = useMe()
   const myRole = me?.tenant?.role
   const { data: members, isPending, isError } = useMembers()

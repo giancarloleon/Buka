@@ -18,6 +18,7 @@ import { businessTypes } from '@/features/auth/schemas'
 import { applyServerErrors } from '@/shared/forms/server-errors'
 import { currencies, timezones } from '@/shared/lib/locale'
 import { useTenant, useUpdateTenant } from './api'
+import { usePageTitle } from '@/shared/lib/use-page-title'
 
 const settingsSchema = z.object({
   name: z.string().trim().min(1, 'Campo obligatorio').max(120, 'Máximo 120 caracteres'),
@@ -27,6 +28,7 @@ const settingsSchema = z.object({
 type SettingsValues = z.infer<typeof settingsSchema>
 
 export function TenantSettingsPage() {
+  usePageTitle('Configuración')
   const { data: branch } = useMainBranch()
   const { data: tenant, isPending, isError } = useTenant()
   const update = useUpdateTenant()

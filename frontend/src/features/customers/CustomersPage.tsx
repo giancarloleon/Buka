@@ -7,8 +7,11 @@ import { Input } from '@/components/ui/input'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { useCustomers } from './api'
 import { CustomerFormDialog } from './CustomerFormDialog'
+import { usePageTitle } from '@/shared/lib/use-page-title'
+import { ListSkeleton } from '@/components/list-skeleton'
 
 export function CustomersPage() {
+  usePageTitle('Clientes')
   const [search, setSearch] = useState('')
   const [creating, setCreating] = useState(false)
   const { data: customers, isPending, isError } = useCustomers(search)
@@ -38,7 +41,7 @@ export function CustomersPage() {
         />
       </div>
 
-      {isPending && <p className="text-sm text-muted-foreground">Cargando clientes…</p>}
+      {isPending && <ListSkeleton label="Cargando clientes" />}
       {isError && <FormAlert message="No se pudieron cargar los clientes." />}
       {customers?.length === 0 && (
         <EmptyState

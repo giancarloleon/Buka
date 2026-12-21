@@ -16,8 +16,10 @@ import { useDashboardSummary } from './api'
 import { DailyChart } from './DailyChart'
 import { type PeriodId, periodRange, periods } from './periods'
 import { RankedBars } from './RankedBars'
+import { usePageTitle } from '@/shared/lib/use-page-title'
 
 export function DashboardHome() {
+  usePageTitle('Inicio')
   const { data: me } = useMe()
   const { data: branch, isPending } = useMainBranch()
   const canSeeReports = useCanManage()
