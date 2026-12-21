@@ -39,6 +39,11 @@ export default async function globalSetup(config: FullConfig) {
     currency: 'PEN',
   })
 
+  // Como un usuario real: abre el enlace del correo de verificación (llega a Mailpit).
+  // Sin verificar, la página pública del negocio no se publica.
+  const token = await verificationToken(business.email)
+  await post('/api/v1/auth/email/verify', { token })
+
   // Abierto todos los días de 06:00 a 23:59: siempre hay horas libres hoy o mañana.
   const branches = await (await api.get('/api/v1/branches')).json()
   const branchId = branches[0].id as string
@@ -65,4 +70,26 @@ export default async function globalSetup(config: FullConfig) {
   writeFileSync(BUSINESS_FILE, JSON.stringify(business, null, 2))
   await api.storageState({ path: OWNER_STATE })
   await api.dispose()
+}
+
+/** Busca en Mailpit el correo de verificación de `email` y devuelve su token. */
+async function verificationToken(email: string): Promise<string> {
+  const mailpit = process.env.MAILPIT_URL ?? 'http://localhost:8025'
+  const api = await request.newContext({ baseURL: mailpit })
+  try {
+    // El correo se envía en segundo plano: se reintenta unos segundos.
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const search = await api.get('/api/v1/search', { params: { query: `to:"${email}"` } })
+      const messages = ((await search.json()).messages ?? []) as { ID: string }[]
+      if (messages[0]) {
+        const message = await (await api.get(`/api/v1/message/${messages[0].ID}`)).json()
+        const match = /verificar-email\?token=([\w-]+)/.exec(message.Text as string)
+        if (match?.[1]) return match[1]
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+    throw new Error(`No llegó a Mailpit (${mailpit}) el correo de verificación de ${email}`)
+  } finally {
+    await api.dispose()
+  }
 }

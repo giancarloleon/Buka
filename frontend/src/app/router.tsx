@@ -29,7 +29,13 @@ const pages: RouteObject[] = [
       },
     ],
   },
-  // Accesible con o sin sesión: el enlace llega por correo.
+  // Accesibles con o sin sesión: el enlace llega por correo.
+  {
+    path: '/verificar-email',
+    lazy: async () => ({
+      Component: (await import('@/features/auth/pages/VerifyEmailPage')).VerifyEmailPage,
+    }),
+  },
   {
     path: '/reset-password',
     lazy: async () => ({
@@ -47,6 +53,12 @@ const pages: RouteObject[] = [
             index: true,
             lazy: async () => ({
               Component: (await import('@/features/dashboard/DashboardHome')).DashboardHome,
+            }),
+          },
+          {
+            path: 'account',
+            lazy: async () => ({
+              Component: (await import('@/features/account/pages/AccountPage')).AccountPage,
             }),
           },
           {

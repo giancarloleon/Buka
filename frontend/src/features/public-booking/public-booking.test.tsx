@@ -78,10 +78,11 @@ describe('página pública de reservas', () => {
     expect(screen.getByText(/25,00/)).toBeInTheDocument()
   })
 
-  it('avisa si el negocio no existe', async () => {
+  it('avisa si el negocio no existe o aún no está publicado', async () => {
     mockApi({})
     renderApp('/b/no-existe')
-    expect(await screen.findByRole('heading', { name: 'Negocio no encontrado' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Página no disponible' })).toBeInTheDocument()
+    expect(screen.getByText(/todavía no está activa/)).toBeInTheDocument()
   })
 
   it('completa la reserva paso a paso y ofrece el enlace de gestión', async () => {

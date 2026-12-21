@@ -37,11 +37,11 @@ export function PublicBookingPage() {
   if (isError || !data) {
     const notFound = error instanceof ApiError && error.status === 404
     return (
-      <PublicLayout title={notFound ? 'Negocio no encontrado' : 'No disponible'}>
+      <PublicLayout title={notFound ? 'Página no disponible' : 'No disponible'}>
         <FormAlert
           message={
             notFound
-              ? 'Revisa la dirección: no hay ningún negocio con este enlace.'
+              ? 'Esta página de reservas no existe o todavía no está activa. Revisa la dirección.'
               : 'No se pudo cargar la página. Inténtalo de nuevo en unos minutos.'
           }
         />

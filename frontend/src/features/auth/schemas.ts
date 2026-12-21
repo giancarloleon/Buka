@@ -51,6 +51,18 @@ export const resetPasswordSchema = z
   })
 export type ResetPasswordValues = z.infer<typeof resetPasswordSchema>
 
+export const changePasswordSchema = z
+  .object({
+    current_password: z.string().min(1, 'Introduce tu contraseña actual'),
+    new_password: newPassword,
+    confirm_password: z.string(),
+  })
+  .refine((v) => v.new_password === v.confirm_password, {
+    path: ['confirm_password'],
+    message: 'Las contraseñas no coinciden',
+  })
+export type ChangePasswordValues = z.infer<typeof changePasswordSchema>
+
 /** Convierte el nombre del negocio en un slug para la URL pública. */
 export function slugify(input: string): string {
   return input

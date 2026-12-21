@@ -12,6 +12,8 @@ export const meSchema = z.object({
     email: z.string(),
     full_name: z.string(),
     is_superadmin: z.boolean(),
+    /** Hasta que se verifica, la página pública no se publica ni se puede invitar al equipo. */
+    email_verified: z.boolean(),
   }),
   tenant: z
     .object({
@@ -87,6 +89,22 @@ export function useForgotPassword() {
   return useMutation({
     mutationFn: (values: ForgotPasswordValues) =>
       apiRequest('/api/v1/auth/password/forgot', messageSchema, { method: 'POST', body: values }),
+  })
+}
+
+/** Abre el enlace del correo de verificación (con o sin sesión). */
+export function useVerifyEmail() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (token: string) =>
+      apiRequest('/api/v1/auth/email/verify', z.null(), { method: 'POST', body: { token } }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: meQueryKey }),
+  })
+}
+
+export function useResendVerification() {
+  return useMutation({
+    mutationFn: () => apiRequest('/api/v1/auth/email/resend', messageSchema, { method: 'POST' }),
   })
 }
 

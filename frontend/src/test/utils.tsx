@@ -75,7 +75,13 @@ export function meReply(role: 'owner' | 'admin' | 'employee' = 'owner'): Reply {
   return {
     status: 200,
     body: {
-      user: { id: 'u1', email: 'ana@example.com', full_name: 'Ana Pérez', is_superadmin: false },
+      user: {
+        id: 'u1',
+        email: 'ana@example.com',
+        full_name: 'Ana Pérez',
+        is_superadmin: false,
+        email_verified: true,
+      },
       tenant: { id: 't1', slug: 'barberia-centro', name: 'Barbería Centro', role, employee_id: null },
     },
   }
