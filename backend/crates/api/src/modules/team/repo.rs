@@ -241,8 +241,9 @@ pub async fn link_employee(
     Ok(())
 }
 
-pub async fn mark_accepted(conn: &mut PgConnection, id: Uuid) -> sqlx::Result<()> {
-    sqlx::query("UPDATE invitations SET accepted_at = now() WHERE id = $1")
+pub async fn mark_accepted(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> sqlx::Result<()> {
+    sqlx::query("UPDATE invitations SET accepted_at = now() WHERE tenant_id = $1 AND id = $2")
+        .bind(tenant_id)
         .bind(id)
         .execute(conn)
         .await?;

@@ -267,7 +267,7 @@ pub async fn accept(
             },
         )?;
     }
-    repo::mark_accepted(&mut tx, invitation.id).await?;
+    repo::mark_accepted(&mut tx, invitation.tenant_id, invitation.id).await?;
     let token = session::create(&mut tx, user_id, Some(invitation.tenant_id)).await?;
     tx.commit().await?;
     tracing::info!(tenant_id = %invitation.tenant_id, %user_id, "invitación aceptada");
