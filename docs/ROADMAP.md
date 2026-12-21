@@ -16,5 +16,8 @@
   agenda, retirar miembros y cambiar de empresa activa.
 - [x] **F3.7** Landing, modo oscuro, panel adaptado al móvil y repaso de accesibilidad.
   Pendiente: revisión con lector de pantalla real y en navegadores reales (se hará con las pruebas E2E de la F4).
-- [ ] **Fase 4 — Revisión:** tests, lint, auditorías y revisión de seguridad.
+- [x] **Fase 4 — Revisión:** tests, lint, auditorías de dependencias, pruebas E2E con Playwright y revisión de
+  seguridad.
+  Pendiente: cabeceras de seguridad (CSP) en el reverse proxy al preparar el despliegue; revisión manual con
+  lector de pantalla.
 - [ ] **Post-MVP:** notificaciones, suscripciones y pagos, analítica, verticales (canchas, restaurantes).
