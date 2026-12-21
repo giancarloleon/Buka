@@ -253,7 +253,12 @@ async fn concurrent_requests_for_the_same_slot_produce_one_booking(pool: PgPool)
     let created = results.iter().filter(|r| r.status == StatusCode::CREATED).count();
     let conflicts = results.iter().filter(|r| r.status == StatusCode::CONFLICT).count();
     assert_eq!(created, 1, "{:?}", results.iter().map(|r| r.status).collect::<Vec<_>>());
-    assert_eq!(conflicts, 9);
+    let unexpected: Vec<_> = results
+        .iter()
+        .filter(|r| r.status != StatusCode::CREATED && r.status != StatusCode::CONFLICT)
+        .map(|r| (r.status, r.body.clone()))
+        .collect();
+    assert_eq!(conflicts, 9, "respuestas inesperadas: {unexpected:?}");
 
     let active: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM bookings WHERE status IN ('pending', 'confirmed')",

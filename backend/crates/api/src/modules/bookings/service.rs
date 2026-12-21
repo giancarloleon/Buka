@@ -39,9 +39,22 @@ fn slot_taken() -> AppError {
     }
 }
 
-/// Traduce la violación de la restricción EXCLUDE (dos peticiones a la vez) en un 409.
+/// Traduce los errores de competir por el mismo hueco en un 409:
+/// - violación de la restricción EXCLUDE (otra petición ganó el hueco);
+/// - interbloqueo (`40P01`) o fallo de serialización (`40001`): PostgreSQL puede
+///   abortar así una de varias inserciones simultáneas contra la restricción.
+///   La reserva que gana se mantiene; la otra recibe el mismo mensaje.
 fn map_overlap(e: sqlx::Error) -> AppError {
-    if is_exclusion_violation(&e, "bookings_no_overlap") { slot_taken() } else { e.into() }
+    if is_exclusion_violation(&e, "bookings_no_overlap") {
+        return slot_taken();
+    }
+    if let sqlx::Error::Database(db) = &e
+        && matches!(db.code().as_deref(), Some("40P01") | Some("40001"))
+    {
+        tracing::warn!(code = ?db.code(), "conflicto de concurrencia al reservar; se responde 409");
+        return slot_taken();
+    }
+    e.into()
 }
 
 /// Empleado elegido y hora UTC de inicio.
