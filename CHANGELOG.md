@@ -4,6 +4,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Security — Fase 4 (revisión)
+- Aceptar una invitación marca la invitación filtrando también por empresa (`tenant_id`), como el resto de
+  consultas de negocio.
+- Los enlaces con token (recuperar contraseña, invitación, gestionar reserva) ya no se envían a otros
+  sitios en la cabecera `Referer` (`referrer=same-origin`).
+- Auditoría de dependencias sin vulnerabilidades conocidas (`cargo audit`, `pnpm audit`); `chrono` y
+  `chrono-tz` figuran como "sin mantenimiento" y no hay alternativa directa por ahora.
+
 ### Added — F3.7 Cara pública y acabado
 - Landing de ReservaPro con funciones reales del producto, pasos y llamada a la acción.
 - Modo oscuro (claro, oscuro o el del sistema) en panel, acceso y página pública, sin destello al cargar.
