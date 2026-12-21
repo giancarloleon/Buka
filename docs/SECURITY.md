@@ -97,6 +97,9 @@ Test: `summary_permissions_validation_and_isolation`.
 - Logs con método, ruta, request-id e IDs internos; nunca cabeceras, cookies, cuerpos, tokens ni contraseñas.
   `Config` redacta `DATABASE_URL` y `SMTP_PASSWORD` en `Debug` (tests en `config.rs`).
 - Consultas SQL siempre parametrizadas.
+- Enlaces de gestión de reservas: 32 bytes aleatorios por correo, solo su SHA-256 en `booking_links`; un token
+  de una empresa no abre reservas de otra (test de aislamiento).
+- Los correos al cliente no incluyen el motivo de cancelación que escribe el negocio (puede ser interno).
 - Los enlaces con token (recuperar contraseña, invitación, gestionar reserva) no se filtran por `Referer`:
   `index.html` declara `referrer=same-origin`, y el log de peticiones registra la ruta sin la query.
 - Auditoría de dependencias en CI (`cargo audit`, `pnpm audit`).

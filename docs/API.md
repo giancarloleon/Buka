@@ -53,7 +53,7 @@ Este archivo resume las convenciones.
 | POST | `/api/v1/auth/password/forgot` | — · rate limit | Envía el enlace de recuperación (202 siempre) |
 | POST | `/api/v1/auth/password/reset` | — · rate limit | Cambia la contraseña con el token; revoca las sesiones (204) |
 | GET | `/api/v1/tenant` | cualquier rol | Perfil de la empresa activa |
-| PATCH | `/api/v1/tenant` | owner, admin | Actualiza nombre, zona, moneda y configuración de reservas (`slot_interval_minutes`, `min_advance_minutes`, `max_advance_days`) |
+| PATCH | `/api/v1/tenant` | owner, admin | Actualiza nombre, zona, moneda, configuración de reservas (`slot_interval_minutes`, `min_advance_minutes`, `max_advance_days`, `require_booking_approval`) y de avisos (`reminders_enabled`, `reminder_hours_before` de 1 a 72, `notify_team`) |
 | GET | `/api/v1/branches` | cualquier rol | Sucursales (el registro crea la principal) |
 | POST | `/api/v1/branches` | owner, admin | Crea sucursal; sin `timezone` hereda la de la empresa |
 | GET · PATCH · DELETE | `/api/v1/branches/{id}` | lectura: todos · escritura: owner, admin | `DELETE` → 409 si es la última o tiene empleados |
@@ -169,8 +169,9 @@ Reglas:
 - Solo se exponen datos públicos: nunca emails o teléfonos de empleados ni datos de otros clientes.
 - El cliente solo puede reservar **horas ofrecidas** (rejilla) entre `ahora + min_advance_minutes` y
   `hoy + max_advance_days`. Otra hora → `422 starts_at`; ocupada → `409`.
-- `customer.phone` es obligatorio; `customer.email` es opcional y, si se da, se envía la confirmación con el
-  enlace `…/b/{slug}/reserva/{id}?token=…`.
+- `customer.phone` es obligatorio; `customer.email` es opcional y, si se da, el cliente recibe la
+  confirmación, los cambios y el recordatorio, cada uno con su propio enlace `…/b/{slug}/reserva/{id}?token=…`.
+  El `manage_token` de la respuesta es otro enlace válido más.
 - La ficha de cliente existente solo se reutiliza si coinciden **email y teléfono**; si no, se crea otra.
 - Token incorrecto = `404` (no revela si la reserva existe). Se guarda solo su SHA-256.
 - Los errores de campos anidados usan rutas con punto: `customer.phone`.

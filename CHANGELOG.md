@@ -4,6 +4,21 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F5.1 Notificaciones
+- Cola de correos fiable: los avisos se guardan con el cambio de la reserva y un proceso en segundo plano
+  los envía, con reintentos (1, 5, 30 y 120 min) y sin duplicados aunque haya varias réplicas.
+- Al cliente (si dejó email): confirmación también para reservas del panel, confirmación de solicitudes
+  pendientes, cambio de hora, cancelación por el negocio y recordatorio antes de la cita.
+- Al equipo (propietario, administradores y el profesional de la cita): reservas y cancelaciones hechas
+  desde la página pública.
+- Configuración → Notificaciones: recordatorio sí/no y cuándo (1 h a 3 días; por defecto 1 día antes), y
+  avisos al equipo sí/no.
+- 159 tests de backend y 108 de frontend.
+
+### Changed
+- Cada correo al cliente lleva su propio enlace para ver o cancelar la reserva; todos siguen valiendo
+  (tabla `booking_links`, que sustituye a `bookings.public_token_hash`; los enlaces ya enviados se conservan).
+
 ### Security — Fase 4 (revisión)
 - Aceptar una invitación marca la invitación filtrando también por empresa (`tenant_id`), como el resto de
   consultas de negocio.

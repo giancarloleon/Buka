@@ -22,6 +22,7 @@ y en cada test (`#[sqlx::test]` crea una base de datos temporal por test).
 | `20261224000001_bookings` | `tenants.require_booking_approval`; `customers`, `bookings` con restricción anti-solape; RLS |
 | `20261225000001_public_booking` | `bookings.public_token_hash` (SHA-256 del enlace de gestión del cliente) |
 | `20261226000001_invitations` | `invitations`; vínculo único empleado ↔ cuenta; vista `tenant_members`; RLS |
+| `20261227000001_notifications` | Ajustes de avisos en `tenants`; `booking_links` (sustituye a `bookings.public_token_hash`, que se migra); `bookings.reminder_sent_for`; cola `notifications`; RLS |
 
 ### Identidad y empresas (F3.1)
 
@@ -111,6 +112,17 @@ CONSTRAINT bookings_no_overlap EXCLUDE USING gist (
 - Precio, moneda y duración se guardan en la reserva (no se recalculan si cambia el servicio).
 - FKs compuestas a sucursal, empleado, servicio y cliente, sin `ON DELETE`: con reservas no se pueden borrar.
 - Tests: 10 peticiones simultáneas a la API y 8 inserciones directas en paralelo → exactamente 1 reserva.
+
+### Notificaciones (F5.1)
+
+- `notifications` es la cola ("transactional outbox"): cada aviso se inserta en la misma transacción que el
+  cambio de la reserva. `status`: `pending` → `sent`, `skipped` (ya no procede: reserva cancelada, cliente
+  sin email, miembro retirado) o `failed` (agotados 5 intentos). `recipient_user_id` NULL = el cliente;
+  si no, un miembro del equipo (CHECK: los tipos `team_*` y solo ellos llevan destinatario).
+- `booking_links`: un token por correo enviado al cliente (solo su SHA-256); todos abren la reserva.
+- `bookings.reminder_sent_for` guarda la hora de inicio cuyo recordatorio ya se gestionó: al reprogramar deja
+  de coincidir con `starts_at` y el recordatorio vuelve a tocar, sin tener que "reiniciar" nada.
+- `bookings` gana `UNIQUE (tenant_id, id)` como destino de las FK compuestas de estas tablas.
 
 ### Row Level Security
 

@@ -20,4 +20,7 @@
   seguridad.
   Pendiente: cabeceras de seguridad (CSP) en el reverse proxy al preparar el despliegue; revisión manual con
   lector de pantalla.
-- [ ] **Post-MVP:** notificaciones, suscripciones y pagos, analítica, verticales (canchas, restaurantes).
+- [x] **F5.1 Notificaciones:** cola de correos con reintentos, avisos al cliente (confirmación, cambios,
+  cancelación y recordatorio configurable) y al equipo (reservas y cancelaciones online).
+  Pendiente: SMS/WhatsApp, correos en HTML y preferencias por miembro.
+- [ ] **Post-MVP:** suscripciones y pagos, analítica, verticales (canchas, restaurantes).

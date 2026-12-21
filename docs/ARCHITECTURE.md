@@ -189,6 +189,35 @@ sequenceDiagram
 La comprobación de la aplicación da mensajes claros; la restricción `EXCLUDE` es la garantía cuando dos
 peticiones compiten por el mismo hueco.
 
+## Notificaciones
+
+Módulo `modules/notifications`:
+
+1. **Encolar.** Crear, reprogramar o cambiar de estado una reserva llama a `notifications::booking_created`,
+   `booking_rescheduled` o `status_changed` dentro de la misma transacción, que insertan filas en
+   `notifications`. Si la reserva no se guarda, el aviso tampoco; si se guarda, el aviso no se pierde.
+2. **Recordatorios.** `worker::tick` busca reservas activas que empiezan dentro de las
+   `reminder_hours_before` horas de su empresa y encola uno por hora de inicio. Una reserva hecha (o movida)
+   ya dentro de esa ventana no lo recibe: le basta la confirmación.
+3. **Entregar.** El mismo ciclo reclama pendientes con `FOR UPDATE SKIP LOCKED` (seguro con varias réplicas)
+   y una concesión de 10 min: si el proceso muere a mitad, se reintentará. Cada correo se redacta **al
+   enviarlo**, en una transacción con RLS de su empresa, con los datos de ese momento. Fallo → reintento a
+   1, 5, 30 y 120 min; al quinto, `failed`.
+
+| Evento | Cliente | Equipo |
+|---|---|---|
+| Reserva creada | confirmación o solicitud pendiente | solo si viene de la página pública |
+| Pendiente → confirmada | sí | no |
+| Reprogramada (panel) | sí | no |
+| Cancelada por el negocio | sí, sin enlace ni motivo interno | no |
+| Cancelada por el cliente | no (lo ve en pantalla) | sí |
+| Recordatorio | `reminder_hours_before` antes, si está activado | no |
+
+"Equipo" = propietario, administradores y el empleado de la cita si tiene cuenta, siempre que la empresa
+tenga `notify_team`. El worker corre dentro de la API (`main.rs`), cada 15 s; los tests lo ejecutan a
+demanda con `TestApp::deliver`. Los correos de cuenta (recuperar contraseña, invitaciones) siguen
+enviándose directamente en segundo plano.
+
 ## Página pública
 
 `/b/:slug` es parte de la misma SPA, sin sesión. El backend resuelve la empresa por el slug y abre la misma
