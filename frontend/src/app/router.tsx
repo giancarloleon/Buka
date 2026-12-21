@@ -92,6 +92,19 @@ export const routes: RouteObject[] = [
       },
     ],
   },
+  // Página pública de cada negocio (sin sesión).
+  {
+    path: '/b/:slug',
+    lazy: async () => ({
+      Component: (await import('@/features/public-booking/PublicBookingPage')).PublicBookingPage,
+    }),
+  },
+  {
+    path: '/b/:slug/reserva/:id',
+    lazy: async () => ({
+      Component: (await import('@/features/public-booking/ManageBookingPage')).ManageBookingPage,
+    }),
+  },
   { path: '*', element: <NotFoundPage /> },
 ]
 

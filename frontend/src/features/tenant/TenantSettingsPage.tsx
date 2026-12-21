@@ -71,7 +71,15 @@ export function TenantSettingsPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Configuración del negocio</h1>
         <p className="text-sm text-muted-foreground">
-          {typeLabel} · página pública en <span className="font-mono">/b/{tenant.slug}</span>
+          {typeLabel} · página pública:{' '}
+          <a
+            href={`/b/${tenant.slug}`}
+            target="_blank"
+            rel="noreferrer"
+            className="font-mono text-primary underline-offset-4 hover:underline"
+          >
+            /b/{tenant.slug}
+          </a>
         </p>
       </div>
 

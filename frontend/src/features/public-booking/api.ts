@@ -1,0 +1,125 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { z } from 'zod'
+import { apiRequest } from '@/shared/api/client'
+
+const profileSchema = z.object({
+  business: z.object({
+    name: z.string(),
+    slug: z.string(),
+    business_type: z.enum(['barbershop', 'hair_salon']),
+    timezone: z.string(),
+    currency: z.string(),
+    max_advance_days: z.number().int(),
+    address: z.string().nullable(),
+    phone: z.string().nullable(),
+  }),
+  services: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      description: z.string().nullable(),
+      price_cents: z.number().int(),
+      duration_minutes: z.number().int(),
+      employee_ids: z.array(z.string()),
+    }),
+  ),
+  employees: z.array(z.object({ id: z.string(), display_name: z.string() })),
+})
+export type PublicProfile = z.infer<typeof profileSchema>
+export type PublicService = PublicProfile['services'][number]
+
+const availabilitySchema = z.object({
+  date: z.string(),
+  timezone: z.string(),
+  slots: z.array(z.object({ starts_at: z.string(), ends_at: z.string(), employee_ids: z.array(z.string()) })),
+})
+
+export const publicBookingSchema = z.object({
+  id: z.string(),
+  status: z.enum(['pending', 'confirmed', 'cancelled', 'completed', 'no_show']),
+  starts_at: z.string(),
+  ends_at: z.string(),
+  timezone: z.string(),
+  business_name: z.string(),
+  service_name: z.string(),
+  employee_name: z.string(),
+  customer_name: z.string(),
+  price_cents: z.number().int(),
+  currency: z.string(),
+})
+export type PublicBooking = z.infer<typeof publicBookingSchema>
+
+const createdSchema = publicBookingSchema.extend({ manage_token: z.string() })
+export type PublicBookingCreated = z.infer<typeof createdSchema>
+
+const base = (slug: string) => `/api/v1/public/${encodeURIComponent(slug)}`
+
+export function usePublicProfile(slug: string) {
+  return useQuery({
+    queryKey: ['public', slug],
+    queryFn: () => apiRequest(base(slug), profileSchema),
+    retry: false,
+  })
+}
+
+export function usePublicAvailability(
+  slug: string,
+  params: { serviceId?: string; date: string; employeeId?: string },
+) {
+  return useQuery({
+    queryKey: ['public', slug, 'availability', params],
+    queryFn: () => {
+      const q = new URLSearchParams({ service_id: params.serviceId ?? '', date: params.date })
+      if (params.employeeId) q.set('employee_id', params.employeeId)
+      return apiRequest(`${base(slug)}/availability?${q}`, availabilitySchema)
+    },
+    enabled: Boolean(params.serviceId && params.date),
+  })
+}
+
+export type PublicBookingInput = {
+  service_id: string
+  employee_id?: string
+  /** Hora local del negocio, "2027-01-04T09:30". */
+  starts_at: string
+  customer: { full_name: string; phone: string; email: string }
+  notes?: string
+}
+
+export function useCreatePublicBooking(slug: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: PublicBookingInput) =>
+      apiRequest(`${base(slug)}/bookings`, createdSchema, { method: 'POST', body: input }),
+    // Si la hora se acaba de ocupar, las horas mostradas deben refrescarse.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['public', slug, 'availability'] }),
+  })
+}
+
+export function usePublicBooking(slug: string, id: string, token: string) {
+  return useQuery({
+    queryKey: ['public', slug, 'booking', id, token],
+    queryFn: () =>
+      apiRequest(`${base(slug)}/bookings/${id}?token=${encodeURIComponent(token)}`, publicBookingSchema),
+    enabled: Boolean(token),
+    retry: false,
+  })
+}
+
+export function useCancelPublicBooking(slug: string, id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (token: string) =>
+      apiRequest(`${base(slug)}/bookings/${id}/cancel`, publicBookingSchema, {
+        method: 'POST',
+        body: { token },
+      }),
+    onSuccess: (booking) =>
+      queryClient.setQueriesData({ queryKey: ['public', slug, 'booking', id] }, booking),
+  })
+}
+
+/** Enlace (relativo) para gestionar la reserva. */
+export function manageLink(slug: string, id: string, token: string): string {
+  return `/b/${slug}/reserva/${id}?token=${encodeURIComponent(token)}`
+}

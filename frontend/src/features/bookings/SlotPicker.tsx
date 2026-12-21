@@ -1,6 +1,6 @@
-import { cn } from 'cn'
 import { useAvailability } from '@/features/availability/api'
 import { formatTime } from '@/shared/lib/datetime'
+import { SlotChips } from '@/components/slot-chips'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
@@ -37,26 +37,7 @@ export function SlotPicker({ serviceId, date, employeeId, value, onChange, idPre
       ) : slots.length === 0 ? (
         <p className="text-sm text-muted-foreground">No hay horas libres ese día para clientes.</p>
       ) : (
-        <div role="radiogroup" aria-label="Horas libres" className="flex flex-wrap gap-2">
-          {slots.map((time) => (
-            <button
-              key={time}
-              type="button"
-              role="radio"
-              aria-checked={value === time}
-              onClick={() => onChange(time)}
-              className={cn(
-                'rounded-md border px-2.5 py-1 text-sm font-medium tabular-nums transition-colors',
-                'focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-                value === time
-                  ? 'border-primary bg-primary text-primary-foreground'
-                  : 'bg-background hover:bg-accent hover:text-accent-foreground',
-              )}
-            >
-              {time}
-            </button>
-          ))}
-        </div>
+        <SlotChips times={slots} value={value} onChange={onChange} label="Horas libres" />
       )}
       <div className="flex items-center gap-2">
         <Label htmlFor={`${idPrefix}-manual-time`} className="text-xs font-normal text-muted-foreground">

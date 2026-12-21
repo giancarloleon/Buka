@@ -15,6 +15,8 @@ type ConfirmDialogProps = {
   title: string
   description: string
   confirmLabel?: string
+  /** Texto del botón mientras se ejecuta la acción. */
+  pendingLabel?: string
   pending?: boolean
   onConfirm: () => void
 }
@@ -26,6 +28,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = 'Eliminar',
+  pendingLabel = 'Eliminando…',
   pending = false,
   onConfirm,
 }: ConfirmDialogProps) {
@@ -47,7 +50,7 @@ export function ConfirmDialog({
               onConfirm()
             }}
           >
-            {pending ? 'Eliminando…' : confirmLabel}
+            {pending ? pendingLabel : confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
