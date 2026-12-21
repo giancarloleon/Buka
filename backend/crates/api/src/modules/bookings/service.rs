@@ -10,7 +10,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::{
-    domain::{BookingStatus, check_transition},
+    domain::{BookingStatus, CustomerPolicy, check_transition},
     dto::{CreateBookingRequest, RescheduleRequest, StatusRequest},
     repo::{self, NewBooking},
 };
@@ -290,8 +290,85 @@ pub async fn reschedule(
     .await
     .map_err(map_overlap)?;
     if placement.starts_at != current.starts_at {
-        notifications::booking_rescheduled(conn, tenant_id, id).await?;
+        notifications::booking_rescheduled(conn, tenant_id, id, Actor::Staff).await?;
     }
+    Ok(())
+}
+
+/// Reglas de cambios del cliente de la empresa.
+pub async fn customer_policy(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> AppResult<CustomerPolicy> {
+    let (min_hours, max_reschedules): (i32, i32) = sqlx::query_as(
+        "SELECT customer_change_min_hours, customer_max_reschedules FROM tenants WHERE id = $1",
+    )
+    .bind(tenant_id)
+    .fetch_one(conn)
+    .await?;
+    Ok(CustomerPolicy { min_hours, max_reschedules })
+}
+
+pub struct CustomerReschedule {
+    pub starts_at: NaiveDateTime,
+    /// `None` = cualquier empleado libre que realice el servicio.
+    pub employee_id: Option<Uuid>,
+    pub now: DateTime<Utc>,
+}
+
+/// El cliente cambia la hora desde su enlace: mismas reglas que al reservar
+/// online (solo horas ofrecidas, dentro de la ventana), más el plazo y el
+/// número de cambios de la empresa. Si la empresa aprueba las reservas, la
+/// nueva hora vuelve a quedar pendiente.
+pub async fn reschedule_by_customer(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    req: CustomerReschedule,
+) -> AppResult<()> {
+    let current = repo::lock(conn, tenant_id, id).await?.ok_or(AppError::NotFound)?;
+    customer_policy(conn, tenant_id)
+        .await?
+        .check_reschedule(current.status, current.starts_at, req.now, current.customer_reschedules)
+        .map_err(|e| AppError::Conflict { message: e.message(), field: None })?;
+    if let Some(employee_id) = req.employee_id {
+        ensure_owned(conn, tenant_id, OwnedTable::Employees, &mut vec![employee_id], "employee_id")
+            .await?;
+    }
+
+    let day = load_day(
+        conn,
+        tenant_id,
+        current.service_id,
+        req.starts_at.date(),
+        req.employee_id,
+        Some(id),
+    )
+    .await?;
+    if !day.service.is_active {
+        return Err(field(
+            "service_id",
+            "El servicio ya no está disponible; contacta con el negocio",
+        ));
+    }
+    let placement = place(&day, req.starts_at, Channel::Public { now: req.now })?;
+    if placement.starts_at == current.starts_at && placement.employee_id == current.employee_id {
+        return Ok(());
+    }
+    repo::reschedule(
+        conn,
+        tenant_id,
+        id,
+        placement.employee_id,
+        placement.branch_id,
+        placement.starts_at,
+    )
+    .await
+    .map_err(map_overlap)?;
+    let status =
+        if day.settings.require_booking_approval { BookingStatus::Pending } else { current.status };
+    repo::record_customer_reschedule(conn, tenant_id, id, status).await?;
+    notifications::booking_rescheduled(conn, tenant_id, id, Actor::Customer).await?;
     Ok(())
 }
 

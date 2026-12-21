@@ -462,3 +462,222 @@ async fn public_endpoints_are_isolated_per_business(pool: PgPool) {
         .await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+// --- Reprogramar desde el enlace --------------------------------------------------
+
+/// Cada llamada sale de una IP distinta para no agotar la cuota pública de escritura.
+async fn reschedule(
+    app: &TestApp,
+    slug: &str,
+    id: &str,
+    token: &str,
+    starts_at: &str,
+) -> TestResponse {
+    static NEXT_IP: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+    let n = NEXT_IP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    app.client_from(format!("198.51.100.{n}:4000").parse().expect("ip"))
+        .post(
+            &format!("/api/v1/public/{slug}/bookings/{id}/reschedule"),
+            json!({"token": token, "starts_at": starts_at}),
+        )
+        .await
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn customer_reschedules_from_the_manage_link(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let mut owner = app.client();
+    let s = setup(&mut owner, "centro").await;
+    let other = setup(&mut app.client(), "otro").await;
+    let mut visitor = app.client();
+    let day = tomorrow();
+    let created = public_book(
+        &mut visitor,
+        &s,
+        &format!("{day}T10:00"),
+        customer("+51 999", "c@example.com"),
+    )
+    .await
+    .body;
+    let id = created["id"].as_str().expect("id");
+    let token = created["manage_token"].as_str().expect("token");
+    assert_eq!(created["can_cancel"], true);
+    assert_eq!(created["can_reschedule"], true);
+    assert_eq!(created["reschedules_left"], 2);
+    assert_eq!(created["service_id"], s.service.as_str());
+    assert!(created.get("customer_reschedules").is_none());
+    app.deliver_emails().await;
+
+    // Token incorrecto u otra empresa: como si no existiera.
+    let mut stranger = app.client();
+    for (slug, tok) in [("centro", "falso"), (other.slug.as_str(), token)] {
+        let res = reschedule(&app, slug, id, tok, &format!("{day}T11:00")).await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND, "{slug}");
+    }
+    // Solo horas ofrecidas.
+    let res = reschedule(&app, "centro", id, token, &format!("{day}T11:07")).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.error_fields(), vec!["starts_at"]);
+
+    let res = reschedule(&app, "centro", id, token, &format!("{day}T11:00")).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.body["reschedules_left"], 1);
+    let starts: DateTime<Utc> = res.body["starts_at"].as_str().expect("fecha").parse().expect("f");
+    assert_eq!(starts.with_timezone(&LIMA).format("%H:%M").to_string(), "11:00");
+
+    // Avisos: confirmación al cliente (con su enlace) y al equipo.
+    let emails = app.deliver_emails().await;
+    let to_customer = emails.iter().find(|e| e.to == "c@example.com").expect("al cliente");
+    assert!(to_customer.subject.starts_with("Has cambiado tu reserva"));
+    assert!(to_customer.text.contains("/b/centro/reserva/"));
+    let to_owner = emails.iter().find(|e| e.to == "centro@example.com").expect("al equipo");
+    assert!(to_owner.subject.starts_with("Cambio de hora: Carlos"));
+
+    // La hora anterior queda libre; la ocupada no se puede tomar.
+    assert_eq!(
+        public_book(&mut visitor, &s, &format!("{day}T10:00"), customer("+51 777", ""))
+            .await
+            .status,
+        StatusCode::CREATED
+    );
+    let res = reschedule(&app, "centro", id, token, &format!("{day}T10:00")).await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+
+    // Moverla unos minutos dentro de su propio hueco sí se puede (no choca consigo misma).
+    let res = reschedule(&app, "centro", id, token, &format!("{day}T11:15")).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.body["reschedules_left"], 0);
+    assert_eq!(res.body["can_reschedule"], false);
+    // Agotados los cambios: 409, aunque sigue pudiendo cancelar.
+    let res = reschedule(&app, "centro", id, token, &format!("{day}T14:00")).await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+    assert!(
+        res.body["error"]["message"].as_str().unwrap_or_default().contains("2 veces"),
+        "{:?}",
+        res.body
+    );
+    let res = stranger
+        .post(&format!("/api/v1/public/centro/bookings/{id}/cancel"), json!({"token": token}))
+        .await;
+    assert_eq!(res.status, StatusCode::OK);
+    // Cancelada, ya no se reprograma.
+    let res = reschedule(&app, "centro", id, token, &format!("{day}T14:00")).await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn customer_changes_follow_the_business_rules(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let mut owner = app.client();
+    let s = setup(&mut owner, "centro").await;
+    let mut visitor = app.client();
+    let day = tomorrow();
+    let created =
+        public_book(&mut visitor, &s, &format!("{day}T10:00"), customer("+51 999", "")).await.body;
+    let id = created["id"].as_str().expect("id");
+    let token = created["manage_token"].as_str().expect("token");
+    let view_url = format!("/api/v1/public/centro/bookings/{id}?token={token}");
+
+    // Plazo de 48 h: la cita de mañana ya no se cambia ni se cancela online.
+    let res = owner.patch("/api/v1/tenant", json!({"customer_change_min_hours": 48})).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.body["customer_change_min_hours"], 48);
+    let view = visitor.get(&view_url).await.body;
+    assert_eq!(
+        (view["can_cancel"].clone(), view["can_reschedule"].clone()),
+        (json!(false), json!(false))
+    );
+    let res = reschedule(&app, "centro", id, token, &format!("{day}T11:00")).await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+    assert!(res.body["error"]["message"].as_str().unwrap_or_default().contains("48 h"));
+    let res = visitor
+        .post(&format!("/api/v1/public/centro/bookings/{id}/cancel"), json!({"token": token}))
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+
+    // Sin cambios de hora permitidos: puede cancelar, no reprogramar.
+    owner
+        .patch(
+            "/api/v1/tenant",
+            json!({"customer_change_min_hours": 0, "customer_max_reschedules": 0}),
+        )
+        .await;
+    let view = visitor.get(&view_url).await.body;
+    assert_eq!(
+        (view["can_cancel"].clone(), view["can_reschedule"].clone()),
+        (json!(true), json!(false))
+    );
+    let res = reschedule(&app, "centro", id, token, &format!("{day}T11:00")).await;
+    assert_eq!(res.status, StatusCode::CONFLICT);
+
+    // Con aprobación, la nueva hora vuelve a quedar pendiente.
+    owner
+        .patch(
+            "/api/v1/tenant",
+            json!({"customer_max_reschedules": 1, "require_booking_approval": true}),
+        )
+        .await;
+    let res = reschedule(&app, "centro", id, token, &format!("{day}T11:00")).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.body["status"], "pending");
+
+    // Los ajustes se validan.
+    let res = owner
+        .patch(
+            "/api/v1/tenant",
+            json!({"customer_change_min_hours": 169, "customer_max_reschedules": 11}),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.error_fields(), vec!["customer_change_min_hours", "customer_max_reschedules"]);
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn customer_reschedule_is_validated_and_isolated(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let mut owner = app.client();
+    let s = setup(&mut owner, "centro").await;
+    let other = setup(&mut app.client(), "otro").await;
+    let mut visitor = app.client();
+    let day = tomorrow();
+    let created =
+        public_book(&mut visitor, &s, &format!("{day}T10:00"), customer("+51 999", "")).await.body;
+    let id = created["id"].as_str().expect("id");
+    let token = created["manage_token"].as_str().expect("token");
+    let url = format!("/api/v1/public/centro/bookings/{id}/reschedule");
+
+    // Campos internos o sin CSRF: rechazado.
+    let res = visitor
+        .post(
+            &url,
+            json!({"token": token, "starts_at": format!("{day}T11:00"), "status": "confirmed"}),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::BAD_REQUEST);
+    let res = visitor
+        .post_without_csrf(&url, json!({"token": token, "starts_at": format!("{day}T11:00")}))
+        .await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
+    // Un empleado de otra empresa no existe aquí.
+    let res = visitor
+        .post(
+            &url,
+            json!({"token": token, "starts_at": format!("{day}T11:00"), "employee_id": other.employee}),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.error_fields(), vec!["employee_id"]);
+    // Fuera de la ventana de reserva.
+    let far = lima_today() + Duration::days(90);
+    let res = reschedule(&app, "centro", id, token, &format!("{far}T10:00")).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Con el empleado indicado, sí.
+    let res = visitor
+        .post(
+            &url,
+            json!({"token": token, "starts_at": format!("{day}T12:00"), "employee_id": s.employee}),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.body["employee_id"], s.employee.as_str());
+}

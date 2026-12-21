@@ -117,6 +117,8 @@ pub struct Current {
     pub service_id: Uuid,
     pub employee_id: Uuid,
     pub starts_at: DateTime<Utc>,
+    /// Veces que el cliente la ha reprogramado.
+    pub customer_reschedules: i32,
 }
 
 pub async fn lock(
@@ -125,7 +127,7 @@ pub async fn lock(
     id: Uuid,
 ) -> sqlx::Result<Option<Current>> {
     sqlx::query_as(
-        "SELECT status, service_id, employee_id, starts_at FROM bookings
+        "SELECT status, service_id, employee_id, starts_at, customer_reschedules FROM bookings
          WHERE tenant_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(tenant_id)
@@ -196,4 +198,23 @@ pub async fn employee_of(
         .bind(id)
         .fetch_optional(conn)
         .await
+}
+
+/// Cuenta una reprogramación del cliente y deja la reserva en `status`.
+pub async fn record_customer_reschedule(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    id: Uuid,
+    status: BookingStatus,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "UPDATE bookings SET customer_reschedules = customer_reschedules + 1, status = $3
+         WHERE tenant_id = $1 AND id = $2",
+    )
+    .bind(tenant_id)
+    .bind(id)
+    .bind(status)
+    .execute(conn)
+    .await?;
+    Ok(())
 }

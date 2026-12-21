@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::Kind;
 use crate::modules::bookings::domain::BookingStatus;
 
-// --- Enlaces "ver o cancelar mi reserva" ------------------------------------------
+// --- Enlaces "gestionar mi reserva" ------------------------------------------------
 
 pub async fn insert_link(
     conn: &mut PgConnection,

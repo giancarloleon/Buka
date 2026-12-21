@@ -13,7 +13,7 @@ use uuid::Uuid;
 use super::{
     dto::{
         ManageQuery, PublicBookingCreated, PublicBookingRequest, PublicBookingView,
-        PublicCancelRequest, PublicProfile,
+        PublicCancelRequest, PublicProfile, PublicRescheduleRequest,
     },
     repo,
 };
@@ -31,7 +31,10 @@ use crate::{
             domain::BookingStatus,
             dto::StatusRequest,
             repo as bookings_repo,
-            service::{Channel, CustomerRef, NewBookingInput, apply_status, create_booking},
+            service::{
+                Channel, CustomerRef, CustomerReschedule, NewBookingInput, apply_status,
+                create_booking, customer_policy, reschedule_by_customer,
+            },
         },
         customers::dto::CreateCustomerRequest,
         notifications::{Actor, new_booking_link},
@@ -154,7 +157,7 @@ pub async fn view_booking(
     Ok(Json(booking))
 }
 
-/// El cliente cancela su reserva con el token de su enlace (antes de que empiece).
+/// El cliente cancela su reserva con el token de su enlace, dentro del plazo de la empresa.
 #[utoipa::path(post, path = "/api/v1/public/{slug}/bookings/{id}/cancel", tag = "public",
     request_body = PublicCancelRequest,
     responses((status = 200, body = PublicBookingView), (status = 404), (status = 409)))]
@@ -169,11 +172,12 @@ pub async fn cancel_booking(
         .ok_or(AppError::NotFound)?;
 
     let current = bookings_repo::lock(&mut tx, tenant_id, id).await?.ok_or(AppError::NotFound)?;
-    if current.starts_at <= Utc::now() && current.status.is_active() {
-        return Err(AppError::Conflict {
-            message: "La cita ya ha empezado; contacta con el negocio".into(),
-            field: None,
-        });
+    // Repetir la cancelación es inocuo; si no, se aplican el inicio y el plazo de la empresa.
+    if current.status != BookingStatus::Cancelled {
+        customer_policy(&mut tx, tenant_id)
+            .await?
+            .check_change(current.status, current.starts_at, Utc::now())
+            .map_err(|e| AppError::Conflict { message: e.message(), field: None })?;
     }
     apply_status(
         &mut tx,
@@ -191,5 +195,42 @@ pub async fn cancel_booking(
     let booking = repo::view(&mut tx, tenant_id, id).await?.ok_or(AppError::NotFound)?;
     tx.commit().await?;
     tracing::info!(booking_id = %id, %tenant_id, "reserva cancelada por el cliente");
+    Ok(Json(booking))
+}
+
+/// El cliente cambia la hora de su reserva con el token de su enlace: una de las
+/// horas ofrecidas, dentro del plazo y del número de cambios de la empresa.
+#[utoipa::path(post, path = "/api/v1/public/{slug}/bookings/{id}/reschedule", tag = "public",
+    request_body = PublicRescheduleRequest,
+    responses(
+        (status = 200, body = PublicBookingView),
+        (status = 404),
+        (status = 409, description = "Fuera de plazo, sin cambios disponibles o esa hora ya no está libre"),
+        (status = 422),
+        (status = 429)
+    ))]
+pub async fn reschedule_booking(
+    State(s): State<AppState>,
+    Path((slug, id)): Path<(String, Uuid)>,
+    ValidatedJson(req): ValidatedJson<PublicRescheduleRequest>,
+) -> AppResult<Json<PublicBookingView>> {
+    let (tenant_id, mut tx) = tenant_tx(&s, &slug).await?;
+    repo::view_with_token(&mut tx, tenant_id, id, &hash_token(&req.token))
+        .await?
+        .ok_or(AppError::NotFound)?;
+    reschedule_by_customer(
+        &mut tx,
+        tenant_id,
+        id,
+        CustomerReschedule {
+            starts_at: req.starts_at,
+            employee_id: req.employee_id,
+            now: Utc::now(),
+        },
+    )
+    .await?;
+    let booking = repo::view(&mut tx, tenant_id, id).await?.ok_or(AppError::NotFound)?;
+    tx.commit().await?;
+    tracing::info!(booking_id = %id, %tenant_id, "reserva reprogramada por el cliente");
     Ok(Json(booking))
 }

@@ -95,6 +95,7 @@ const REQUEST_ID_HEADER: HeaderName = HeaderName::from_static("x-request-id");
         modules::public::handlers::create_booking_public,
         modules::public::handlers::view_booking,
         modules::public::handlers::cancel_booking,
+        modules::public::handlers::reschedule_booking,
     ),
     components(schemas(
         modules::health::HealthResponse,

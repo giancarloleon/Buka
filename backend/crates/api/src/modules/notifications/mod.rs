@@ -28,8 +28,11 @@ pub enum Kind {
     BookingRescheduled,
     BookingCancelled,
     BookingReminder,
+    /// Confirmación al cliente del cambio de hora que ha hecho él mismo.
+    BookingRescheduledByCustomer,
     TeamBookingCreated,
     TeamBookingCancelled,
+    TeamBookingRescheduled,
 }
 
 /// Quién hizo el cambio: decide a quién se avisa.
@@ -41,7 +44,7 @@ pub enum Actor {
     Customer,
 }
 
-/// Crea un enlace nuevo para ver o cancelar la reserva y devuelve el token en claro.
+/// Crea un enlace nuevo para ver, cambiar o cancelar la reserva y devuelve el token en claro.
 pub async fn new_booking_link(
     conn: &mut PgConnection,
     tenant_id: Uuid,
@@ -67,12 +70,23 @@ pub async fn booking_created(
     Ok(())
 }
 
+/// Cambio de hora: aviso al cliente y, si lo hizo él, también al equipo.
 pub async fn booking_rescheduled(
     conn: &mut PgConnection,
     tenant_id: Uuid,
     booking_id: Uuid,
+    actor: Actor,
 ) -> AppResult<()> {
-    repo::enqueue_customer(conn, tenant_id, booking_id, Kind::BookingRescheduled).await?;
+    match actor {
+        Actor::Staff => {
+            repo::enqueue_customer(conn, tenant_id, booking_id, Kind::BookingRescheduled).await?;
+        }
+        Actor::Customer => {
+            repo::enqueue_customer(conn, tenant_id, booking_id, Kind::BookingRescheduledByCustomer)
+                .await?;
+            repo::enqueue_team(conn, tenant_id, booking_id, Kind::TeamBookingRescheduled).await?;
+        }
+    }
     repo::skip_reminder_if_due(conn, tenant_id, booking_id).await?;
     Ok(())
 }

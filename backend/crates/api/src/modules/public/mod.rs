@@ -19,7 +19,8 @@ pub fn router(trust_proxy_headers: bool) -> Router<AppState> {
         .route("/public/{slug}/bookings/{id}", get(handlers::view_booking));
     let write = Router::new()
         .route("/public/{slug}/bookings", post(handlers::create_booking_public))
-        .route("/public/{slug}/bookings/{id}/cancel", post(handlers::cancel_booking));
+        .route("/public/{slug}/bookings/{id}/cancel", post(handlers::cancel_booking))
+        .route("/public/{slug}/bookings/{id}/reschedule", post(handlers::reschedule_booking));
 
     rate_limit::apply(read, trust_proxy_headers, rate_limit::PUBLIC_READ).merge(rate_limit::apply(
         write,

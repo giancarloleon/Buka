@@ -18,7 +18,7 @@ pub struct Message {
     pub text: String,
 }
 
-/// Correo al cliente. `manage_url` es su enlace para ver o cancelar la reserva.
+/// Correo al cliente. `manage_url` es su enlace para ver, cambiar o cancelar la reserva.
 pub fn customer(kind: Kind, b: &BookingInfo, manage_url: Option<&str>) -> Message {
     let when = local_time(b.starts_at, &b.timezone);
     let (subject, intro) = match kind {
@@ -37,6 +37,14 @@ pub fn customer(kind: Kind, b: &BookingInfo, manage_url: Option<&str>) -> Messag
             format!("Tu reserva en {} ha cambiado: {when}", b.business_name),
             "El negocio ha cambiado la hora de tu reserva. Esta es la nueva:",
         ),
+        Kind::BookingRescheduledByCustomer if b.status == BookingStatus::Pending => (
+            format!("Solicitud de cambio en {}: {when}", b.business_name),
+            "Hemos recibido tu cambio de hora. Está pendiente de que el negocio lo confirme:",
+        ),
+        Kind::BookingRescheduledByCustomer => (
+            format!("Has cambiado tu reserva en {}: {when}", b.business_name),
+            "Tu cambio de hora está confirmado. Esta es tu nueva cita:",
+        ),
         Kind::BookingCancelled => (
             format!("Reserva cancelada en {}", b.business_name),
             "El negocio ha cancelado tu reserva. Si quieres, puedes reservar otra hora.",
@@ -46,12 +54,12 @@ pub fn customer(kind: Kind, b: &BookingInfo, manage_url: Option<&str>) -> Messag
             "Te recordamos tu próxima cita.",
         ),
         // No son correos al cliente; `worker` nunca llega aquí con ellos.
-        Kind::TeamBookingCreated | Kind::TeamBookingCancelled => {
+        Kind::TeamBookingCreated | Kind::TeamBookingCancelled | Kind::TeamBookingRescheduled => {
             (b.business_name.clone(), "Aviso de reserva.")
         }
     };
     let link = match manage_url {
-        Some(url) => format!("\n\nPara ver o cancelar tu reserva:\n{url}"),
+        Some(url) => format!("\n\nPara ver, cambiar o cancelar tu reserva:\n{url}"),
         None => String::new(),
     };
     Message {
@@ -73,6 +81,14 @@ pub fn team(kind: Kind, b: &BookingInfo, agenda_url: &str) -> Message {
         Kind::TeamBookingCancelled => (
             format!("Cancelación: {} el {when}", b.customer_name),
             "Un cliente ha cancelado su reserva desde la página pública.",
+        ),
+        Kind::TeamBookingRescheduled if b.status == BookingStatus::Pending => (
+            format!("Cambio de hora por confirmar: {} el {when}", b.customer_name),
+            "Un cliente ha cambiado la hora de su reserva desde su enlace. Está pendiente de que la confirméis.",
+        ),
+        Kind::TeamBookingRescheduled => (
+            format!("Cambio de hora: {} el {when}", b.customer_name),
+            "Un cliente ha cambiado la hora de su reserva desde su enlace. Esta es la nueva:",
         ),
         _ if b.status == BookingStatus::Pending => (
             format!("Solicitud de reserva: {} el {when}", b.customer_name),
@@ -137,6 +153,12 @@ mod tests {
         assert!(pending.subject.starts_with("Solicitud") && pending.text.contains("pendiente"));
         let reminder = customer(Kind::BookingReminder, &info(BookingStatus::Confirmed), Some(url));
         assert!(reminder.subject.contains("Recordatorio") && reminder.text.contains("10:00"));
+        let moved = customer(
+            Kind::BookingRescheduledByCustomer,
+            &info(BookingStatus::Confirmed),
+            Some(url),
+        );
+        assert!(moved.subject.starts_with("Has cambiado tu reserva") && moved.text.contains(url));
         let cancelled = customer(Kind::BookingCancelled, &info(BookingStatus::Cancelled), None);
         assert!(cancelled.text.contains("cancelado") && !cancelled.text.contains("http"));
     }
@@ -151,5 +173,7 @@ mod tests {
         );
         let m = team(Kind::TeamBookingCancelled, &info(BookingStatus::Cancelled), "u");
         assert!(m.subject.starts_with("Cancelación"));
+        let m = team(Kind::TeamBookingRescheduled, &info(BookingStatus::Pending), "u");
+        assert!(m.subject.starts_with("Cambio de hora por confirmar"));
     }
 }

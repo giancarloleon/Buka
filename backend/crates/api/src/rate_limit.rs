@@ -21,7 +21,7 @@ pub struct Quota {
 
 /// Login, registro y recuperación de contraseña (fuerza bruta): 10 seguidas, ≈10/min.
 pub const AUTH: Quota = Quota { burst: 10, replenish: Duration::from_secs(6) };
-/// Crear o cancelar reservas desde la página pública: 5 seguidas, ≈5/min.
+/// Crear, cancelar o reprogramar reservas desde la página pública: 5 seguidas, ≈5/min.
 pub const PUBLIC_WRITE: Quota = Quota { burst: 5, replenish: Duration::from_secs(12) };
 /// Consultar la página pública y sus horas libres (navegar por días): 60 seguidas, ≈2/s.
 pub const PUBLIC_READ: Quota = Quota { burst: 60, replenish: Duration::from_millis(500) };

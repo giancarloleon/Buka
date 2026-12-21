@@ -29,6 +29,10 @@ pub struct TenantResponse {
     pub reminder_hours_before: i32,
     /// Avisar al equipo de las reservas y cancelaciones de la página pública.
     pub notify_team: bool,
+    /// Hasta cuántas horas antes de la cita puede el cliente cancelarla o cambiarla online (0 = hasta que empiece).
+    pub customer_change_min_hours: i32,
+    /// Cuántas veces puede el cliente cambiar la hora de una reserva (0 = no puede).
+    pub customer_max_reschedules: i32,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -54,6 +58,10 @@ pub struct UpdateTenantRequest {
     #[validate(range(min = 1, max = 72, message = "Entre 1 y 72 horas"))]
     pub reminder_hours_before: Option<i32>,
     pub notify_team: Option<bool>,
+    #[validate(range(min = 0, max = 168, message = "Entre 0 y 168 horas"))]
+    pub customer_change_min_hours: Option<i32>,
+    #[validate(range(min = 0, max = 10, message = "Entre 0 y 10 veces"))]
+    pub customer_max_reschedules: Option<i32>,
 }
 
 /// Intervalos permitidos (deben coincidir con el CHECK de la base de datos).

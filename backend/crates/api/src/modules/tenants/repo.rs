@@ -10,7 +10,8 @@ pub async fn find(conn: &mut PgConnection, tenant_id: Uuid) -> sqlx::Result<Tena
     sqlx::query_as::<_, TenantResponse>(
         "SELECT id, slug, name, business_type, timezone, currency, slot_interval_minutes,
                 min_advance_minutes, max_advance_days, require_booking_approval,
-                reminders_enabled, reminder_hours_before, notify_team, created_at, updated_at
+                reminders_enabled, reminder_hours_before, notify_team, customer_change_min_hours,
+                customer_max_reschedules, created_at, updated_at
          FROM tenants WHERE id = $1",
     )
     .bind(tenant_id)
@@ -34,11 +35,14 @@ pub async fn update(
              require_booking_approval = COALESCE($8, require_booking_approval),
              reminders_enabled = COALESCE($9, reminders_enabled),
              reminder_hours_before = COALESCE($10, reminder_hours_before),
-             notify_team = COALESCE($11, notify_team)
+             notify_team = COALESCE($11, notify_team),
+             customer_change_min_hours = COALESCE($12, customer_change_min_hours),
+             customer_max_reschedules = COALESCE($13, customer_max_reschedules)
          WHERE id = $1
          RETURNING id, slug, name, business_type, timezone, currency, slot_interval_minutes,
                    min_advance_minutes, max_advance_days, require_booking_approval,
-                reminders_enabled, reminder_hours_before, notify_team, created_at, updated_at",
+                reminders_enabled, reminder_hours_before, notify_team, customer_change_min_hours,
+                customer_max_reschedules, created_at, updated_at",
     )
     .bind(tenant_id)
     .bind(changes.name.as_deref().map(str::trim))
@@ -51,6 +55,8 @@ pub async fn update(
     .bind(changes.reminders_enabled)
     .bind(changes.reminder_hours_before)
     .bind(changes.notify_team)
+    .bind(changes.customer_change_min_hours)
+    .bind(changes.customer_max_reschedules)
     .fetch_one(conn)
     .await
 }

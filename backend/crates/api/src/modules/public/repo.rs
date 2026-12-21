@@ -1,6 +1,7 @@
 //! SQL de la página pública. La empresa se resuelve por su slug; todo lo demás
 //! va dentro de una transacción con RLS para esa empresa.
 
+use chrono::Utc;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -73,9 +74,10 @@ pub async fn employees(
 }
 
 const VIEW: &str = "
-    SELECT b.id, b.status, b.starts_at, b.ends_at, br.timezone, t.name AS business_name,
-           s.name AS service_name, e.display_name AS employee_name, c.full_name AS customer_name,
-           b.price_cents, b.currency
+    SELECT b.id, b.status, b.service_id, b.employee_id, b.starts_at, b.ends_at, br.timezone,
+           t.name AS business_name, s.name AS service_name, e.display_name AS employee_name,
+           c.full_name AS customer_name, b.price_cents, b.currency, b.customer_reschedules,
+           t.customer_change_min_hours, t.customer_max_reschedules
     FROM bookings b
     JOIN tenants t ON t.id = b.tenant_id
     JOIN branches br ON br.tenant_id = b.tenant_id AND br.id = b.branch_id
@@ -89,7 +91,9 @@ pub async fn view(
     tenant_id: Uuid,
     id: Uuid,
 ) -> sqlx::Result<Option<PublicBookingView>> {
-    sqlx::query_as(VIEW).bind(tenant_id).bind(id).fetch_optional(conn).await
+    let view: Option<PublicBookingView> =
+        sqlx::query_as(VIEW).bind(tenant_id).bind(id).fetch_optional(conn).await?;
+    Ok(view.map(|v| v.with_permissions(Utc::now())))
 }
 
 /// La reserva solo se muestra con uno de sus tokens. Token incorrecto = "no existe".
@@ -108,4 +112,5 @@ pub async fn view_with_token(
         .bind(token_hash)
         .fetch_optional(conn)
         .await
+        .map(|v: Option<PublicBookingView>| v.map(|v| v.with_permissions(Utc::now())))
 }

@@ -8,7 +8,10 @@ use uuid::Uuid;
 use validator::Validate;
 
 use crate::{
-    modules::{bookings::domain::BookingStatus, tenants::domain::BusinessType},
+    modules::{
+        bookings::domain::{BookingStatus, CustomerPolicy},
+        tenants::domain::BusinessType,
+    },
     validation::{validate_display_name, validate_email_or_empty},
 };
 
@@ -84,6 +87,9 @@ pub struct PublicBookingRequest {
 pub struct PublicBookingView {
     pub id: Uuid,
     pub status: BookingStatus,
+    /// Para pedir horas libres al reprogramar.
+    pub service_id: Uuid,
+    pub employee_id: Uuid,
     pub starts_at: DateTime<Utc>,
     pub ends_at: DateTime<Utc>,
     pub timezone: String,
@@ -93,6 +99,42 @@ pub struct PublicBookingView {
     pub customer_name: String,
     pub price_cents: i64,
     pub currency: String,
+    /// Si el cliente puede cancelarla ahora desde su enlace.
+    #[sqlx(default)]
+    pub can_cancel: bool,
+    /// Si el cliente puede cambiar la hora ahora desde su enlace.
+    #[sqlx(default)]
+    pub can_reschedule: bool,
+    /// Último momento para cancelar o cambiar online.
+    #[sqlx(default)]
+    pub changes_until: Option<DateTime<Utc>>,
+    /// Cambios de hora que le quedan.
+    #[sqlx(default)]
+    pub reschedules_left: i32,
+    // Datos para calcular lo anterior; no se envían.
+    #[serde(skip)]
+    pub customer_reschedules: i32,
+    #[serde(skip)]
+    pub customer_change_min_hours: i32,
+    #[serde(skip)]
+    pub customer_max_reschedules: i32,
+}
+
+impl PublicBookingView {
+    /// Rellena lo que el cliente puede hacer ahora, según las reglas de la empresa.
+    pub fn with_permissions(mut self, now: DateTime<Utc>) -> Self {
+        let policy = CustomerPolicy {
+            min_hours: self.customer_change_min_hours,
+            max_reschedules: self.customer_max_reschedules,
+        };
+        self.can_cancel = policy.check_change(self.status, self.starts_at, now).is_ok();
+        self.can_reschedule = policy
+            .check_reschedule(self.status, self.starts_at, now, self.customer_reschedules)
+            .is_ok();
+        self.changes_until = Some(policy.deadline(self.starts_at));
+        self.reschedules_left = policy.reschedules_left(self.customer_reschedules);
+        self
+    }
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -114,4 +156,17 @@ pub struct ManageQuery {
 pub struct PublicCancelRequest {
     #[validate(length(min = 1, max = 128, message = "Token no válido"))]
     pub token: String,
+}
+
+#[derive(Debug, Deserialize, Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PublicRescheduleRequest {
+    #[validate(length(min = 1, max = 128, message = "Token no válido"))]
+    pub token: String,
+    /// Una de las horas ofrecidas, en hora local del negocio.
+    #[serde(deserialize_with = "crate::serde_time::local_datetime::deserialize")]
+    #[schema(value_type = String, example = "2027-01-04T11:00")]
+    pub starts_at: NaiveDateTime,
+    /// Sin empleado: el primero libre.
+    pub employee_id: Option<Uuid>,
 }
