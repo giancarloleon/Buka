@@ -1,0 +1,40 @@
+# ReservaPro
+
+Plataforma SaaS multiempresa para gestionar reservas y operaciones comerciales.
+Primer mercado: barberías y peluquerías. La arquitectura admite añadir canchas
+deportivas, restaurantes y otros negocios basados en citas.
+
+> Estado: **Fase 2 — Fundación**. Todavía no hay funcionalidades de negocio; ver [ROADMAP](docs/ROADMAP.md).
+
+## Stack
+
+- **Backend:** Rust · Axum · Tokio · SQLx · PostgreSQL 18 · tracing · utoipa (OpenAPI)
+- **Frontend:** React 19 · TypeScript estricto · Vite · Tailwind CSS v4 · React Router · TanStack Query · React Hook Form · Zod
+- **Infra:** Docker Compose · GitHub Actions
+
+## Inicio rápido
+
+Requisitos: Rust estable, Node 24+, pnpm, Docker Desktop (con WSL 2 en Windows).
+
+```bash
+cp .env.example .env
+docker compose up -d                 # PostgreSQL + Mailpit
+cd backend && cargo run              # API en http://127.0.0.1:8080 (aplica migraciones)
+cd frontend && pnpm install && pnpm dev   # SPA en http://localhost:5173
+```
+
+Guía completa en [DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## Estructura
+
+```
+backend/    API Rust (workspace Cargo): crates/api, migrations/
+frontend/   SPA React organizada por features
+docs/       Arquitectura, base de datos, API, seguridad, ADRs
+```
+
+## Documentación
+
+[ARCHITECTURE](docs/ARCHITECTURE.md) · [DATABASE](docs/DATABASE.md) · [API](docs/API.md) ·
+[SECURITY](docs/SECURITY.md) · [DEVELOPMENT](docs/DEVELOPMENT.md) · [ROADMAP](docs/ROADMAP.md) ·
+[CHANGELOG](CHANGELOG.md) · [ADRs](docs/adr/)
