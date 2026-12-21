@@ -87,3 +87,28 @@ jobs:
         run: pnpm test
       - name: Auditoría de dependencias
         run: pnpm audit --prod
+
+  deploy-smoke:
+    name: Despliegue (compose.prod.yml)
+    runs-on: ubuntu-latest
+    env:
+      DOMAIN: localhost
+      ACME_EMAIL: ci@example.com
+      POSTGRES_PASSWORD: smoke0123456789abcdef
+      SMTP_HOST: localhost
+      MAIL_FROM: ReservaPro <no-reply@localhost>
+      # Clave de prueba (no es secreta): solo para levantar el entorno de humo.
+      TOTP_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      IMAGE_REGISTRY: local
+      VERSION: ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir y arrancar
+        run: docker compose -f deploy/compose.prod.yml up -d --build --wait --wait-timeout 300
+      - name: Comprobar el despliegue
+        run: deploy/smoke-test.sh https://localhost
+      - name: Copia de seguridad y restauración
+        run: deploy/backup-check.sh
+      - name: Logs si falla
+        if: failure()
+        run: docker compose -f deploy/compose.prod.yml logs --no-color
