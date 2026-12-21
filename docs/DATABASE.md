@@ -21,6 +21,7 @@ y en cada test (`#[sqlx::test]` crea una base de datos temporal por test).
 | `20261223000001_availability` | Configuración de reservas en `tenants`; `employee_schedules`, `time_blocks`; RLS |
 | `20261224000001_bookings` | `tenants.require_booking_approval`; `customers`, `bookings` con restricción anti-solape; RLS |
 | `20261225000001_public_booking` | `bookings.public_token_hash` (SHA-256 del enlace de gestión del cliente) |
+| `20261226000001_invitations` | `invitations`; vínculo único empleado ↔ cuenta; vista `tenant_members`; RLS |
 
 ### Identidad y empresas (F3.1)
 

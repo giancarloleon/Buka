@@ -3,16 +3,17 @@
 - [x] **Fase 1 — Inspección y planificación**
 - [x] **Fase 2 — Fundación**: repo, backend, frontend, Compose, migraciones, errores, logs, CI y documentación.
 - [x] **F3.1** Auth: registro, login, logout, sesiones, recuperación de contraseña, tenants, memberships, RBAC, RLS y rate limiting.
-  Pendiente para más adelante: cambiar de empresa activa, invitar miembros, verificación de email.
+  Pendiente para más adelante: verificación de email.
 - [x] **F3.2** Sucursales, horarios comerciales, servicios, empleados y asignación de servicios.
   La interfaz muestra una sola sucursal (el modelo admite varias).
 - [x] **F3.3** Horarios de empleado, descansos, bloqueos manuales y motor de disponibilidad (zonas horarias, DST, anticipación).
 - [x] **F3.4** Reservas: crear, reprogramar, cancelar, estados, concurrencia (EXCLUDE) e historial; clientes.
-  Pendiente: limitar a cada empleado a sus propias reservas (requiere enlazar empleado ↔ cuenta, con invitaciones).
 - [x] **F3.5** Página pública `/b/:slug` y reserva sin cuenta, con enlace para ver o cancelar.
   Pendiente: reprogramar desde el enlace del cliente; verificación de teléfono/email si aparece abuso.
 - [x] **F3.6** Panel: citas de hoy, indicadores por periodo, gráfica de reservas por día, rankings y
   calendario semanal por empleado.
+- [x] **Cuentas de equipo:** invitaciones por email, empleados vinculados a su ficha que gestionan solo su
+  agenda, retirar miembros y cambiar de empresa activa.
 - [ ] **F3.7** Landing, sistema de diseño completo y accesibilidad.
 - [ ] **Fase 4 — Revisión:** tests, lint, auditorías y revisión de seguridad.
 - [ ] **Post-MVP:** notificaciones, suscripciones y pagos, analítica, verticales (canchas, restaurantes).

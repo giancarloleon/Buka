@@ -76,6 +76,14 @@ Este archivo resume las convenciones.
 | GET | `/api/v1/bookings/{id}` | cualquier rol | |
 | POST | `/api/v1/bookings/{id}/reschedule` | cualquier rol | Nueva hora (y opcionalmente empleado); conserva duración y precio |
 | POST | `/api/v1/bookings/{id}/status` | cualquier rol | `confirmed`, `cancelled` (con `reason`), `completed`, `no_show` |
+| GET | `/api/v1/auth/tenants` | sesión | Empresas a las que pertenece el usuario |
+| POST | `/api/v1/auth/switch-tenant` | sesión | `{ tenant_id }`: cambia la empresa activa (404 si no pertenece) |
+| GET | `/api/v1/team/members` | owner, admin | Miembros con rol y ficha de empleado vinculada |
+| DELETE | `/api/v1/team/members/{user_id}` | owner, admin | Retira (no al propietario; un admin no retira admins; nadie a sí mismo) |
+| GET · POST | `/api/v1/team/invitations` | owner, admin | Pendientes · invitar `{ email, role, employee_id? }` (solo el propietario invita admins) |
+| DELETE | `/api/v1/team/invitations/{id}` | owner, admin | Anular |
+| GET | `/api/v1/invitations/lookup?token=` | — · rate limit | Vista previa: negocio, email, rol, `account_exists` |
+| POST | `/api/v1/invitations/accept` | — · rate limit | `{ token, password, full_name? }`: crea o verifica la cuenta, une y abre sesión |
 | GET | `/api/v1/dashboard/summary?from_date&to_date` | owner, admin | Indicadores del periodo (fechas locales, ambas incluidas, máx. 366 días) |
 
 ### Reglas comunes del catálogo
@@ -97,6 +105,10 @@ Este archivo resume las convenciones.
 - Las reservas `pending` y `confirmed` se descuentan, con su limpieza incluida.
 
 ### Reservas
+- **Alcance por rol:** propietario y administradores gestionan todas. Un empleado, solo las de su ficha
+  vinculada (listar, ver, crear —siempre en su agenda—, reprogramar y cambiar estado); las de otros
+  responden 404. Una cuenta de empleado sin ficha vinculada recibe 403. Un empleado también puede cambiar
+  su propio horario y crear o borrar sus propios bloqueos.
 - `starts_at` en **hora local de la sucursal**; se devuelve en UTC junto con `timezone`.
 - **Conflictos:** `409` con `fields: [starts_at]` si el hueco está ocupado. Lo garantiza una restricción
   `EXCLUDE` de PostgreSQL, así que dos peticiones simultáneas nunca crean reservas solapadas.

@@ -4,6 +4,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — Cuentas de equipo
+- Invitaciones por email (propietario: admins y empleados; admin: empleados), con enlace de un solo uso
+  válido 7 días, vínculo opcional a una ficha de empleado y anulación.
+- Página para aceptar: crea la cuenta o entra con la existente (con su contraseña) y une al negocio.
+- Equipo: miembros con rol y ficha, retirar miembros; cambio de empresa activa en la cabecera.
+- 152 tests de backend y 97 de frontend.
+
+### Changed
+- **Un empleado solo gestiona su propia agenda:** sus reservas, su horario y sus bloqueos. Antes
+  cualquier empleado gestionaba todas las reservas; una cuenta de empleado sin ficha vinculada ya no ve
+  reservas (se le muestra un aviso).
+
 ### Added — F3.6 Panel
 - Inicio: citas de hoy para todos los roles; indicadores por periodo (esta semana, semana pasada, este mes,
   últimos 30 días) solo para propietario y administradores.

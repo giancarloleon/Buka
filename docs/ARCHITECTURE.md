@@ -44,6 +44,7 @@ src/
     availability/ domain (motor puro) · service (carga datos) · handlers · dto
     customers/   handlers · dto · repo
     bookings/    domain (estados) · service (colocar y validar; canales panel/público) · repo · handlers · dto
+    team/        miembros, invitaciones y aceptación
     dashboard/   indicadores del periodo (SQL agregado con fechas locales)
     public/      API pública por slug: perfil, disponibilidad, reservar, gestionar con token
   rate_limit.rs  cuotas por IP (autenticación, lectura pública, escritura pública)
@@ -91,6 +92,7 @@ features/     una carpeta por funcionalidad:
   public-booking/ página pública /b/:slug (pasos) y "gestionar mi reserva"
   dashboard/    layout del panel, inicio (hoy + indicadores, gráfica por día, rankings)
   calendar/     calendario semanal por empleado (posiciones en layout.ts)
+  team/         equipo (miembros, invitar) y página para aceptar una invitación
 pages/        páginas que no pertenecen a una feature (inicio, 404)
 components/   ui/ (shadcn/ui, generado) y componentes compartidos (FormField, NativeSelect…)
 shared/       api/client.ts (HTTP + CSRF), forms/ (errores del servidor → formulario), lib/
@@ -99,6 +101,8 @@ test/         setup y utilidades de Vitest (mockApi, renderApp)
 
 - **Estado remoto:** TanStack Query; no se duplica en estado global. La sesión es la query `['auth','me']`
   (`null` = sin sesión); login, registro y logout limpian la caché entera.
+- **Alcance del empleado:** `TenantCtx::booking_scope()` (backend) decide qué reservas ve cada rol; la UI
+  solo adapta lo que ofrece (`useIsOwnEmployee`, `useIsUnlinkedEmployee`).
 - **Rutas protegidas:** `RequireAuth` / `GuestOnly` son UX; la seguridad la impone el backend en cada petición.
 - **Formularios:** React Hook Form + Zod. Los errores por campo del backend se trasladan al input afectado
   (`applyServerErrors`).

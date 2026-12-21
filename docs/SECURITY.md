@@ -48,6 +48,16 @@ Tests: `tenants.rs::admin_can_update_but_employee_cannot`, `revoking_membership_
 `each_owner_only_sees_their_own_tenant`, `row_level_security_blocks_cross_tenant_access`,
 `register_rejects_unknown_business_type_and_extra_fields`, `authz.rs::permission_matrix`.
 
+## Equipo e invitaciones
+- Invitación con token aleatorio de 256 bits, guardado como SHA-256, válida 7 días, de un solo uso
+  (`FOR UPDATE`); una sola pendiente por email. Solo el propietario invita administradores.
+- Aceptar con una cuenta existente exige su contraseña (no basta con tener el enlace). Endpoints con el
+  límite de autenticación.
+- `users` es global y no admite RLS: el rol restringido no tiene acceso a la tabla; los miembros se leen
+  con la vista `tenant_members`, filtrada por la empresa de la transacción.
+  Test: `team_data_is_isolated_per_tenant`.
+- Retirar a un miembro quita su acceso al instante (el rol se lee en cada petición).
+
 ## Indicadores
 Los indicadores incluyen ingresos: permiso `ReportsRead`, solo propietario y administradores.
 Test: `summary_permissions_validation_and_isolation`.
@@ -59,8 +69,8 @@ Test: `summary_permissions_validation_and_isolation`.
 - Cambios de estado y reprogramaciones bloquean la fila (`SELECT … FOR UPDATE`).
 - Bajo contención, PostgreSQL puede abortar una de las inserciones competidoras con un interbloqueo
   (`40P01`); se responde igualmente `409`.
-- **Limitación conocida:** todos los roles pueden gestionar todas las reservas de su empresa. Restringir a
-  un empleado a las suyas requiere enlazar empleado ↔ cuenta (pendiente, con invitaciones).
+- Un empleado solo accede a las reservas de su propia ficha (las ajenas responden 404) y solo modifica su
+  propio horario y bloqueos. Test: `employees_manage_only_their_own_agenda`.
 
 ## Página pública
 - Endpoints separados del panel con un contrato mínimo (sin datos de contacto de empleados ni de otros
