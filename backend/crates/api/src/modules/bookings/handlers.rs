@@ -32,7 +32,8 @@ pub async fn list(
     let too_long = q.customer_id.is_none() && to - from > Duration::days(MAX_RANGE_DAYS);
     if to <= from || too_long {
         return Err(AppError::BadRequest(
-            "Rango no válido: `to` debe ser posterior a `from` y el rango no puede superar 92 días".into(),
+            "Rango no válido: `to` debe ser posterior a `from` y el rango no puede superar 92 días"
+                .into(),
         ));
     }
     let mut tx = ctx.begin(&s.db).await?;
