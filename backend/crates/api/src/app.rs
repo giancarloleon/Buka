@@ -40,6 +40,25 @@ const REQUEST_ID_HEADER: HeaderName = HeaderName::from_static("x-request-id");
         auth::handlers::reset_password,
         modules::tenants::handlers::get_current,
         modules::tenants::handlers::update_current,
+        modules::branches::handlers::list,
+        modules::branches::handlers::create,
+        modules::branches::handlers::get,
+        modules::branches::handlers::update,
+        modules::branches::handlers::delete,
+        modules::branches::handlers::get_hours,
+        modules::branches::handlers::put_hours,
+        modules::services::handlers::list,
+        modules::services::handlers::create,
+        modules::services::handlers::get,
+        modules::services::handlers::update,
+        modules::services::handlers::delete,
+        modules::services::handlers::put_employees,
+        modules::employees::handlers::list,
+        modules::employees::handlers::create,
+        modules::employees::handlers::get,
+        modules::employees::handlers::update,
+        modules::employees::handlers::delete,
+        modules::employees::handlers::put_services,
     ),
     components(schemas(
         modules::health::HealthResponse,
@@ -58,6 +77,9 @@ pub fn build(state: AppState) -> Router {
     let api_v1 = Router::new()
         .merge(auth::router(state.config.trust_proxy_headers))
         .merge(modules::tenants::router())
+        .merge(modules::branches::router())
+        .merge(modules::services::router())
+        .merge(modules::employees::router())
         .layer(middleware::from_fn(auth::csrf::require_csrf));
 
     Router::new()

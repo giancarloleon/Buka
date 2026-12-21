@@ -51,6 +51,18 @@ pub async fn insert_tenant(conn: &mut PgConnection, t: NewTenant<'_>) -> sqlx::R
     .await
 }
 
+/// Sucursal principal creada con la empresa (la interfaz del MVP muestra una sola).
+pub async fn insert_main_branch(conn: &mut PgConnection, tenant_id: Uuid) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO branches (tenant_id, name, timezone)
+         SELECT id, name, timezone FROM tenants WHERE id = $1",
+    )
+    .bind(tenant_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 pub async fn insert_membership(
     conn: &mut PgConnection,
     tenant_id: Uuid,

@@ -14,6 +14,11 @@ pub fn validate_email(value: &str) -> Result<(), ValidationError> {
     }
 }
 
+/// Email opcional en un PATCH: cadena vacía significa «borrar».
+pub fn validate_email_or_empty(value: &str) -> Result<(), ValidationError> {
+    if value.trim().is_empty() { Ok(()) } else { validate_email(value) }
+}
+
 /// Texto visible (nombres): de 1 a 120 caracteres después de recortar espacios.
 pub fn validate_display_name(value: &str) -> Result<(), ValidationError> {
     let len = value.trim().chars().count();
@@ -34,6 +39,13 @@ mod tests {
         assert!(validate_email(" ana@example.com ").is_ok());
         assert!(validate_email("no-es-email").is_err());
         assert!(validate_email("").is_err());
+    }
+
+    #[test]
+    fn email_or_empty() {
+        assert!(validate_email_or_empty("").is_ok());
+        assert!(validate_email_or_empty("  ").is_ok());
+        assert!(validate_email_or_empty("x").is_err());
     }
 
     #[test]

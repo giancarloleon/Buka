@@ -32,6 +32,10 @@ pub enum Role {
 pub enum Permission {
     TenantRead,
     TenantUpdate,
+    /// Ver sucursales, horarios, servicios y empleados.
+    CatalogRead,
+    /// Crear, modificar o eliminar sucursales, horarios, servicios y empleados.
+    CatalogWrite,
 }
 
 impl Role {
@@ -39,8 +43,8 @@ impl Role {
     pub fn can(self, permission: Permission) -> bool {
         use Permission::*;
         match permission {
-            TenantRead => true,
-            TenantUpdate => matches!(self, Role::Owner | Role::Admin),
+            TenantRead | CatalogRead => true,
+            TenantUpdate | CatalogWrite => matches!(self, Role::Owner | Role::Admin),
         }
     }
 }
@@ -90,9 +94,12 @@ mod tests {
     fn permission_matrix() {
         for role in [Role::Owner, Role::Admin, Role::Employee] {
             assert!(role.can(Permission::TenantRead));
+            assert!(role.can(Permission::CatalogRead));
         }
-        assert!(Role::Owner.can(Permission::TenantUpdate));
-        assert!(Role::Admin.can(Permission::TenantUpdate));
-        assert!(!Role::Employee.can(Permission::TenantUpdate));
+        for write in [Permission::TenantUpdate, Permission::CatalogWrite] {
+            assert!(Role::Owner.can(write));
+            assert!(Role::Admin.can(write));
+            assert!(!Role::Employee.can(write));
+        }
     }
 }

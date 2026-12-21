@@ -148,6 +148,19 @@ impl From<validator::ValidationErrors> for AppError {
     }
 }
 
+/// `true` si el error es una violación de clave foránea de la restricción indicada.
+/// Incluye `ON DELETE RESTRICT`, que PostgreSQL reporta como 23001 en lugar de 23503.
+pub fn is_foreign_key_violation(err: &sqlx::Error, constraint: &str) -> bool {
+    matches!(err, sqlx::Error::Database(db)
+        if (db.is_foreign_key_violation() || db.code().as_deref() == Some("23001"))
+            && db.constraint() == Some(constraint))
+}
+
+/// `true` si el error es una violación de la restricción EXCLUDE indicada (SQLSTATE 23P01).
+pub fn is_exclusion_violation(err: &sqlx::Error, constraint: &str) -> bool {
+    matches!(err, sqlx::Error::Database(db) if db.code().as_deref() == Some("23P01") && db.constraint() == Some(constraint))
+}
+
 /// `true` si el error es una violación de la restricción UNIQUE indicada.
 pub fn is_unique_violation(err: &sqlx::Error, constraint: &str) -> bool {
     matches!(err, sqlx::Error::Database(db) if db.is_unique_violation() && db.constraint() == Some(constraint))

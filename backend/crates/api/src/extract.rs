@@ -2,9 +2,11 @@
 
 use axum::{
     Json,
-    extract::{FromRequest, Request, rejection::JsonRejection},
+    extract::{FromRequest, FromRequestParts, Path, Request, rejection::JsonRejection},
+    http::request::Parts,
 };
 use serde::de::DeserializeOwned;
+use uuid::Uuid;
 use validator::Validate;
 
 use crate::error::AppError;
@@ -26,5 +28,20 @@ where
             .map_err(|e: JsonRejection| AppError::BadRequest(e.body_text()))?;
         value.validate()?;
         Ok(Self(value))
+    }
+}
+
+/// Identificador UUID tomado de la ruta (`/recursos/{id}`). Un id mal formado
+/// responde 404, igual que uno que no existe o que pertenece a otra empresa:
+/// la respuesta no revela qué ids existen.
+pub struct IdPath(pub Uuid);
+
+impl<S: Send + Sync> FromRequestParts<S> for IdPath {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let Path(id) =
+            Path::<Uuid>::from_request_parts(parts, state).await.map_err(|_| AppError::NotFound)?;
+        Ok(Self(id))
     }
 }

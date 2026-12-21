@@ -68,6 +68,7 @@ pub async fn register(pool: &PgPool, req: RegisterRequest) -> AppResult<NewSessi
         }
     })?;
 
+    repo::insert_main_branch(&mut tx, tenant_id).await?;
     repo::insert_membership(&mut tx, tenant_id, user_id, Role::Owner).await?;
     let token = session::create(&mut tx, user_id, Some(tenant_id)).await?;
     tx.commit().await?;

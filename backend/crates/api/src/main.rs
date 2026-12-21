@@ -6,10 +6,16 @@ use tokio::net::TcpListener;
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // `.env` es opcional: en producción las variables vienen del entorno.
-    let _ = dotenvy::dotenv();
+    // Pero si existe y no se puede leer, hay que avisar: si no, se usarían los
+    // valores por defecto sin que nadie lo note.
+    let dotenv = dotenvy::dotenv();
 
     let config = Config::from_env()?;
     telemetry::init(config.log_format);
+    match dotenv {
+        Err(e) if !e.not_found() => tracing::warn!(error = %e, "no se pudo leer el archivo .env"),
+        _ => {}
+    }
     tracing::info!(?config, "configuración cargada");
 
     let pool = db::connect(&config).await.map_err(|e| {
