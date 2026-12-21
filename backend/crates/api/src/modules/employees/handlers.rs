@@ -36,6 +36,7 @@ pub(crate) async fn ensure_owned(
             OwnedTable::Branches => "La sucursal no existe",
             OwnedTable::Services => "Alguno de los servicios no existe",
             OwnedTable::Employees => "Alguno de los empleados no existe",
+            OwnedTable::Customers => "El cliente no existe",
         };
         return Err(AppError::Validation(vec![FieldError {
             field: field.into(),
@@ -137,7 +138,17 @@ pub async fn delete(
 ) -> AppResult<StatusCode> {
     ctx.require(Permission::CatalogWrite)?;
     let mut tx = ctx.begin(&s.db).await?;
-    if !repo::delete(&mut tx, ctx.tenant_id, id).await? {
+    let deleted = repo::delete(&mut tx, ctx.tenant_id, id).await.map_err(|e| {
+        if crate::error::is_foreign_key_violation(&e, "bookings_tenant_id_employee_id_fkey") {
+            AppError::Conflict {
+                message: "Tiene reservas registradas; desactívalo en lugar de eliminarlo".into(),
+                field: None,
+            }
+        } else {
+            e.into()
+        }
+    })?;
+    if !deleted {
         return Err(AppError::NotFound);
     }
     tx.commit().await?;

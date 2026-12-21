@@ -9,7 +9,7 @@ use super::dto::{TenantResponse, UpdateTenantRequest};
 pub async fn find(conn: &mut PgConnection, tenant_id: Uuid) -> sqlx::Result<TenantResponse> {
     sqlx::query_as::<_, TenantResponse>(
         "SELECT id, slug, name, business_type, timezone, currency, slot_interval_minutes,
-                min_advance_minutes, max_advance_days, created_at, updated_at
+                min_advance_minutes, max_advance_days, require_booking_approval, created_at, updated_at
          FROM tenants WHERE id = $1",
     )
     .bind(tenant_id)
@@ -29,10 +29,11 @@ pub async fn update(
              currency = COALESCE($4, currency),
              slot_interval_minutes = COALESCE($5, slot_interval_minutes),
              min_advance_minutes = COALESCE($6, min_advance_minutes),
-             max_advance_days = COALESCE($7, max_advance_days)
+             max_advance_days = COALESCE($7, max_advance_days),
+             require_booking_approval = COALESCE($8, require_booking_approval)
          WHERE id = $1
          RETURNING id, slug, name, business_type, timezone, currency, slot_interval_minutes,
-                   min_advance_minutes, max_advance_days, created_at, updated_at",
+                   min_advance_minutes, max_advance_days, require_booking_approval, created_at, updated_at",
     )
     .bind(tenant_id)
     .bind(changes.name.as_deref().map(str::trim))
@@ -41,6 +42,7 @@ pub async fn update(
     .bind(changes.slot_interval_minutes)
     .bind(changes.min_advance_minutes)
     .bind(changes.max_advance_days)
+    .bind(changes.require_booking_approval)
     .fetch_one(conn)
     .await
 }

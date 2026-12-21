@@ -36,6 +36,12 @@ pub enum Permission {
     CatalogRead,
     /// Crear, modificar o eliminar sucursales, horarios, servicios y empleados.
     CatalogWrite,
+    /// Ver reservas y clientes.
+    BookingsRead,
+    /// Crear, reprogramar, cancelar y cambiar el estado de reservas; gestionar clientes.
+    /// Los empleados atienden el mostrador, así que también pueden. (Limitarlos a sus
+    /// propias reservas requiere enlazar empleado ↔ cuenta: pendiente de invitaciones.)
+    BookingsWrite,
 }
 
 impl Role {
@@ -43,7 +49,7 @@ impl Role {
     pub fn can(self, permission: Permission) -> bool {
         use Permission::*;
         match permission {
-            TenantRead | CatalogRead => true,
+            TenantRead | CatalogRead | BookingsRead | BookingsWrite => true,
             TenantUpdate | CatalogWrite => matches!(self, Role::Owner | Role::Admin),
         }
     }
@@ -95,6 +101,8 @@ mod tests {
         for role in [Role::Owner, Role::Admin, Role::Employee] {
             assert!(role.can(Permission::TenantRead));
             assert!(role.can(Permission::CatalogRead));
+            assert!(role.can(Permission::BookingsRead));
+            assert!(role.can(Permission::BookingsWrite));
         }
         for write in [Permission::TenantUpdate, Permission::CatalogWrite] {
             assert!(Role::Owner.can(write));

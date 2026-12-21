@@ -94,7 +94,17 @@ pub async fn delete(
 ) -> AppResult<StatusCode> {
     ctx.require(Permission::CatalogWrite)?;
     let mut tx = ctx.begin(&s.db).await?;
-    if !repo::delete(&mut tx, ctx.tenant_id, id).await? {
+    let deleted = repo::delete(&mut tx, ctx.tenant_id, id).await.map_err(|e| {
+        if crate::error::is_foreign_key_violation(&e, "bookings_tenant_id_service_id_fkey") {
+            AppError::Conflict {
+                message: "Tiene reservas registradas; desactívalo en lugar de eliminarlo".into(),
+                field: None,
+            }
+        } else {
+            e.into()
+        }
+    })?;
+    if !deleted {
         return Err(AppError::NotFound);
     }
     tx.commit().await?;

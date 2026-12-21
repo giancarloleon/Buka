@@ -35,5 +35,6 @@ uuid = { version = "1.29.3", features = ["v7", "serde"] }
 validator = { version = "0.21.0", features = ["derive"] }
 
 [dev-dependencies]
+futures = "0.3.34"
 http-body-util = "0.1.5"
 tower = { version = "0.5.3", features = ["util"] }

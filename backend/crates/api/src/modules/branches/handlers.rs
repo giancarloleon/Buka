@@ -85,7 +85,9 @@ pub async fn delete(
         });
     }
     repo::delete(&mut tx, ctx.tenant_id, id).await.map_err(|e| {
-        if is_foreign_key_violation(&e, "employees_branch_fkey") {
+        if is_foreign_key_violation(&e, "employees_branch_fkey")
+            || is_foreign_key_violation(&e, "bookings_tenant_id_branch_id_fkey")
+        {
             AppError::Conflict {
                 message: "La sucursal tiene empleados; reasígnalos antes de eliminarla".into(),
                 field: None,

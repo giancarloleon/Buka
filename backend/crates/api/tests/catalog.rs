@@ -512,6 +512,8 @@ async fn database_layers_block_cross_tenant_rows(pool: PgPool) {
         "business_hours",
         "employee_schedules",
         "time_blocks",
+        "customers",
+        "bookings",
     ] {
         let foreign: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE tenant_id <> $1"

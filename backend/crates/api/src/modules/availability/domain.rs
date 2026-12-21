@@ -42,45 +42,70 @@ pub struct DayRequest<'a> {
     pub earliest: DateTime<Utc>,
 }
 
-/// Horas de inicio disponibles, ordenadas y sin duplicados.
-pub fn available_starts(req: &DayRequest<'_>) -> Vec<DateTime<Utc>> {
+/// Ventanas de trabajo del día como instantes UTC, junto a sus límites locales
+/// (los locales sirven para generar la rejilla).
+fn working_windows(req: &DayRequest<'_>) -> Vec<(LocalWindow, Span)> {
     let windows = match req.schedule {
         Some(schedule) => intersect(req.business, schedule),
         None => req.business.to_vec(),
     };
+    windows
+        .into_iter()
+        .filter_map(|(open, close)| {
+            let start = resolve_bound(req.tz, req.date.and_time(open))?;
+            let end = resolve_bound(req.tz, req.date.and_time(close))?;
+            Some(((open, close), (start, end)))
+        })
+        .collect()
+}
+
+/// Motivo por el que una hora concreta no se puede reservar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unavailable {
+    /// Fuera del horario (del local o del empleado) o no cabe antes del cierre.
+    OutsideHours,
+    /// Se solapa con un bloqueo u otra reserva.
+    Conflict,
+    /// Antes de la antelación mínima.
+    TooSoon,
+}
+
+/// Comprueba si una hora de inicio concreta es reservable. No exige que esté
+/// en la rejilla: el personal puede reservar a las 9:10.
+pub fn check_start(req: &DayRequest<'_>, start: DateTime<Utc>) -> Result<(), Unavailable> {
+    if start < req.earliest {
+        return Err(Unavailable::TooSoon);
+    }
+    let service_end = start + req.duration;
+    let fits = working_windows(req).iter().any(|(_, (ws, we))| start >= *ws && service_end <= *we);
+    if !fits {
+        return Err(Unavailable::OutsideHours);
+    }
+    let occupied = (start, service_end + req.buffer);
+    if req.busy.iter().any(|b| overlaps(occupied, *b)) {
+        return Err(Unavailable::Conflict);
+    }
+    Ok(())
+}
+
+/// Horas de inicio disponibles, ordenadas y sin duplicados.
+pub fn available_starts(req: &DayRequest<'_>) -> Vec<DateTime<Utc>> {
     let step = i64::from(req.interval_minutes.max(1));
-
     let mut starts = Vec::new();
-    for (open, close) in windows {
-        let (Some(window_start), Some(window_end)) = (
-            resolve_bound(req.tz, req.date.and_time(open)),
-            resolve_bound(req.tz, req.date.and_time(close)),
-        ) else {
-            continue;
-        };
-
+    for ((open, close), _) in working_windows(req) {
         // Primera hora de la rejilla ≥ apertura (minutos desde medianoche local).
         let open_min = i64::from(minutes_of_day(open));
-        let first = (open_min + step - 1) / step * step;
-        let mut minute = first;
+        let mut minute = (open_min + step - 1) / step * step;
         while minute < i64::from(minutes_of_day(close)) {
             let local = req.date.and_hms_opt(0, 0, 0).map(|m| m + Duration::minutes(minute));
             minute += step;
+            // Hora local inexistente (salto de primavera): no se ofrece.
             let Some(start) = local.and_then(|l| resolve_exact(req.tz, l)) else {
-                continue; // hora local inexistente (salto de primavera)
+                continue;
             };
-            if start < window_start || start < req.earliest {
-                continue;
+            if check_start(req, start).is_ok() {
+                starts.push(start);
             }
-            let service_end = start + req.duration;
-            if service_end > window_end {
-                continue;
-            }
-            let occupied = (start, service_end + req.buffer);
-            if req.busy.iter().any(|b| overlaps(occupied, *b)) {
-                continue;
-            }
-            starts.push(start);
         }
     }
     starts.sort_unstable();
@@ -291,6 +316,25 @@ mod tests {
         assert_eq!(end - start, Duration::hours(25));
         let (start, end) = day_bounds(MADRID, d(2027, 3, 28)).unwrap();
         assert_eq!(end - start, Duration::hours(23));
+    }
+
+    #[test]
+    fn check_start_reports_the_reason() {
+        let business = [(t(9, 0), t(12, 0))];
+        let date = d(2027, 1, 4);
+        let busy = [(at(LIMA, date, 10, 0), at(LIMA, date, 10, 30))];
+        let mut req = base(&business, date);
+        req.busy = &busy;
+        req.earliest = at(LIMA, date, 9, 0);
+
+        assert_eq!(
+            check_start(&req, at(LIMA, date, 9, 10)),
+            Ok(()),
+            "fuera de rejilla está permitido"
+        );
+        assert_eq!(check_start(&req, at(LIMA, date, 8, 30)), Err(Unavailable::TooSoon));
+        assert_eq!(check_start(&req, at(LIMA, date, 11, 45)), Err(Unavailable::OutsideHours));
+        assert_eq!(check_start(&req, at(LIMA, date, 9, 45)), Err(Unavailable::Conflict));
     }
 
     #[test]

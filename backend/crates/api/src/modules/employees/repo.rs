@@ -110,6 +110,9 @@ pub async fn count_existing(
         OwnedTable::Employees => {
             "SELECT count(*) FROM employees WHERE tenant_id = $1 AND id = ANY($2)"
         }
+        OwnedTable::Customers => {
+            "SELECT count(*) FROM customers WHERE tenant_id = $1 AND id = ANY($2)"
+        }
     };
     let n: i64 = sqlx::query_scalar(sql).bind(tenant_id).bind(ids).fetch_one(conn).await?;
     Ok(usize::try_from(n).unwrap_or(0))
@@ -120,6 +123,7 @@ pub enum OwnedTable {
     Branches,
     Services,
     Employees,
+    Customers,
 }
 
 /// Sustituye los servicios de un empleado.

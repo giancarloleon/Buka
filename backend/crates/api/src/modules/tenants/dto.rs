@@ -21,6 +21,8 @@ pub struct TenantResponse {
     pub min_advance_minutes: i32,
     /// Hasta cuántos días vista se puede reservar.
     pub max_advance_days: i32,
+    /// Si es `true`, las reservas nuevas quedan pendientes hasta confirmarlas.
+    pub require_booking_approval: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -41,6 +43,7 @@ pub struct UpdateTenantRequest {
     pub min_advance_minutes: Option<i32>,
     #[validate(range(min = 1, max = 365, message = "Entre 1 y 365 días"))]
     pub max_advance_days: Option<i32>,
+    pub require_booking_approval: Option<bool>,
 }
 
 /// Intervalos permitidos (deben coincidir con el CHECK de la base de datos).
