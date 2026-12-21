@@ -35,7 +35,20 @@ Tests: `password_reset_full_flow`, `forgot_password_for_unknown_email_looks_iden
 `expired_or_superseded_reset_tokens_are_rejected`, `reset_tokens_are_stored_hashed`.
 
 **Riesgo residual:** el registro sí revela que un email existe (409), para poder mostrar el error en el
-formulario. Eliminarlo requiere verificación por correo; queda pendiente.
+formulario. Eliminarlo exigiría un registro en dos pasos (primero el correo); queda pendiente.
+
+## Verificación de email y sesiones (F5.2)
+- Al registrarse llega un enlace de verificación: 256 bits aleatorios, solo su SHA-256 en
+  `email_verification_tokens`, un solo uso, 24 h; reenviar invalida el anterior. Aceptar una invitación o
+  restablecer la contraseña también verifican (el enlace llegó a ese buzón).
+- Lo que afecta a terceros espera a la verificación: la página pública responde `404` y no se puede invitar
+  (`409`). Así nadie publica un negocio ni envía invitaciones en nombre de un email ajeno.
+- Verificar, reenviar y cambiar la contraseña comparten la cuota de login por IP.
+- Cada sesión guarda solo un resumen del dispositivo ("Chrome en Windows", deducido del `User-Agent`); ni la
+  cabecera completa ni la IP. El usuario ve y cierra sus sesiones; la de otro usuario responde `404`.
+- Cambiar la contraseña exige la actual y cierra las demás sesiones (la actual sigue abierta).
+
+Tests: `tests/account.rs`.
 
 ## Autorización y multi-tenancy ([ADR 0003](adr/0003-aislamiento-multitenant.md))
 - El `tenant_id` sale de la sesión (`TenantCtx`), nunca del cliente. Los DTO rechazan campos desconocidos
@@ -107,8 +120,7 @@ Test: `summary_permissions_validation_and_isolation`.
 ## Planificado
 - Content-Security-Policy y cabeceras de seguridad en el reverse proxy. El frontend ya está preparado para
   `script-src 'self'`: no hay scripts inline (el del tema es `public/theme-init.js`).
-- Verificación de email en el registro.
-- Gestión de sesiones activas (ver y cerrar sesiones abiertas).
+- Cambiar el email de la cuenta (verificando el nuevo) y verificación en dos pasos (2FA).
 
 ## Reportar vulnerabilidades
 Por definir antes del lanzamiento (dirección de contacto privada).

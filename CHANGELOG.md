@@ -4,6 +4,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F5.2 Cuenta y seguridad
+- Verificación de email: al registrarse llega un enlace (válido 24 h, de un solo uso) y el panel muestra un
+  aviso con "Reenviar enlace". Aceptar una invitación o restablecer la contraseña también verifican.
+- "Mi cuenta": cambiar la contraseña (cierra las demás sesiones) y ver las sesiones abiertas con su
+  dispositivo ("Chrome en Windows"), cerrar una o todas las demás.
+- 169 tests de backend y 115 de frontend.
+
+### Changed
+- La página pública de un negocio nuevo no se publica, y no se puede invitar al equipo, hasta que el
+  propietario verifica su email. Las cuentas existentes se consideran verificadas.
+- Las pruebas E2E verifican el negocio de prueba leyendo el correo en Mailpit.
+
 ### Added — F5.1 Notificaciones
 - Cola de correos fiable: los avisos se guardan con el cambio de la reserva y un proceso en segundo plano
   los envía, con reintentos (1, 5, 30 y 120 min) y sin duplicados aunque haya varias réplicas.

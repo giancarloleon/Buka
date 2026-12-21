@@ -51,7 +51,13 @@ Este archivo resume las convenciones.
 | POST | `/api/v1/auth/logout` | opcional | Revoca la sesión y borra la cookie (204, idempotente) |
 | GET | `/api/v1/auth/me` | sesión | Usuario y empresa activa con su rol |
 | POST | `/api/v1/auth/password/forgot` | — · rate limit | Envía el enlace de recuperación (202 siempre) |
-| POST | `/api/v1/auth/password/reset` | — · rate limit | Cambia la contraseña con el token; revoca las sesiones (204) |
+| POST | `/api/v1/auth/password/reset` | — · rate limit | Cambia la contraseña con el token; revoca las sesiones y verifica el email (204) |
+| POST | `/api/v1/auth/email/verify` | — · rate limit | `{ token }` del correo; verifica el email (204; 400 si no vale, ya se usó o caducó) |
+| POST | `/api/v1/auth/email/resend` | sesión · rate limit | Reenvía el enlace de verificación; invalida el anterior (202) |
+| POST | `/api/v1/auth/password/change` | sesión · rate limit | `{ current_password, new_password }`; cierra las demás sesiones (204; 422 `current_password`) |
+| GET | `/api/v1/auth/sessions` | sesión | Sesiones abiertas del usuario: `device`, `created_at`, `last_seen_at`, `current` |
+| DELETE | `/api/v1/auth/sessions/{id}` | sesión | Cierra otra sesión propia (204; 404 si no es suya; 409 si es la actual) |
+| POST | `/api/v1/auth/sessions/revoke-others` | sesión | Cierra todas las sesiones propias menos la actual (204) |
 | GET | `/api/v1/tenant` | cualquier rol | Perfil de la empresa activa |
 | PATCH | `/api/v1/tenant` | owner, admin | Actualiza nombre, zona, moneda, configuración de reservas (`slot_interval_minutes`, `min_advance_minutes`, `max_advance_days`, `require_booking_approval`) y de avisos (`reminders_enabled`, `reminder_hours_before` de 1 a 72, `notify_team`) |
 | GET | `/api/v1/branches` | cualquier rol | Sucursales (el registro crea la principal) |
@@ -167,6 +173,7 @@ también exigen el token CSRF (la SPA lo gestiona sola).
 
 Reglas:
 - Solo se exponen datos públicos: nunca emails o teléfonos de empleados ni datos de otros clientes.
+- La página solo se publica cuando el propietario ha verificado su email; antes, `404` como un slug que no existe.
 - El cliente solo puede reservar **horas ofrecidas** (rejilla) entre `ahora + min_advance_minutes` y
   `hoy + max_advance_days`. Otra hora → `422 starts_at`; ocupada → `409`.
 - `customer.phone` es obligatorio; `customer.email` es opcional y, si se da, el cliente recibe la

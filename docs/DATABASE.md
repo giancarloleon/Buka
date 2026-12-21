@@ -23,6 +23,7 @@ y en cada test (`#[sqlx::test]` crea una base de datos temporal por test).
 | `20261225000001_public_booking` | `bookings.public_token_hash` (SHA-256 del enlace de gestión del cliente) |
 | `20261226000001_invitations` | `invitations`; vínculo único empleado ↔ cuenta; vista `tenant_members`; RLS |
 | `20261227000001_notifications` | Ajustes de avisos en `tenants`; `booking_links` (sustituye a `bookings.public_token_hash`, que se migra); `bookings.reminder_sent_for`; cola `notifications`; RLS |
+| `20261228000001_account_security` | `users.email_verified_at` (las cuentas existentes quedan verificadas), `sessions.device`, `email_verification_tokens` |
 
 ### Identidad y empresas (F3.1)
 

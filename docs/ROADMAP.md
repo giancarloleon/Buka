@@ -3,7 +3,6 @@
 - [x] **Fase 1 — Inspección y planificación**
 - [x] **Fase 2 — Fundación**: repo, backend, frontend, Compose, migraciones, errores, logs, CI y documentación.
 - [x] **F3.1** Auth: registro, login, logout, sesiones, recuperación de contraseña, tenants, memberships, RBAC, RLS y rate limiting.
-  Pendiente para más adelante: verificación de email.
 - [x] **F3.2** Sucursales, horarios comerciales, servicios, empleados y asignación de servicios.
   La interfaz muestra una sola sucursal (el modelo admite varias).
 - [x] **F3.3** Horarios de empleado, descansos, bloqueos manuales y motor de disponibilidad (zonas horarias, DST, anticipación).
@@ -23,4 +22,7 @@
 - [x] **F5.1 Notificaciones:** cola de correos con reintentos, avisos al cliente (confirmación, cambios,
   cancelación y recordatorio configurable) y al equipo (reservas y cancelaciones online).
   Pendiente: SMS/WhatsApp, correos en HTML y preferencias por miembro.
+- [x] **F5.2 Cuenta y seguridad:** verificación de email (sin ella no se publica la página ni se invita),
+  sesiones abiertas con su dispositivo y cierre remoto, y cambio de contraseña.
+  Pendiente: cambiar el email de la cuenta y 2FA.
 - [ ] **Post-MVP:** suscripciones y pagos, analítica, verticales (canchas, restaurantes).

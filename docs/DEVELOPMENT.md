@@ -30,6 +30,11 @@ pnpm dev                      # http://localhost:5173 (proxy de /api y /health a
 API en contenedor (opcional): `docker compose --profile app up -d --build`.
 
 Correo en local: los emails (p. ej. recuperación de contraseña) llegan a Mailpit, http://localhost:8025.
+Al registrarte, confirma el email con el enlace que llega allí: hasta entonces la página pública del negocio
+no se publica.
+
+Pruebas E2E (`frontend/`, con la API, el frontend y Mailpit en marcha): `pnpm e2e`. La preparación registra
+un negocio y lo verifica leyendo el correo en Mailpit (`MAILPIT_URL`, por defecto `http://localhost:8025`).
 
 Probar la API a mano con curl (a través del proxy de Vite, como el navegador):
 ```bash
