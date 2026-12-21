@@ -430,7 +430,7 @@ async fn customers_and_booking_history(pool: PgPool) {
     assert_eq!(owner.get("/api/v1/customers?q=50%").await.body, json!([]), "comodines escapados");
 
     let history = owner
-        .get(&format!("/api/v1/bookings?customer_id={customer}&from=2020-01-01T00:00:00Z&to=2030-01-01T00:00:00Z"))
+        .get(&format!("/api/v1/bookings?customer_id={customer}&from=2000-01-01T00:00:00Z&to=2100-01-01T00:00:00Z"))
         .await;
     assert_eq!(history.body.as_array().map(Vec::len), Some(2));
 

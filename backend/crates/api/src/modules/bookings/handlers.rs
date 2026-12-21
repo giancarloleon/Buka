@@ -27,13 +27,12 @@ pub async fn list(
     ctx.require(Permission::BookingsRead)?;
     let from = q.from.unwrap_or_else(|| Utc::now() - Duration::days(1));
     let to = q.to.unwrap_or(from + Duration::days(31));
-    // El historial de un cliente puede abarcar años; el resto de listados, un rango acotado.
-    let max =
-        if q.customer_id.is_some() { Duration::days(3660) } else { Duration::days(MAX_RANGE_DAYS) };
-    if to <= from || to - from > max {
+    // El historial de un cliente puede abarcar años (y es acotado por naturaleza);
+    // el resto de listados, un rango de como mucho 92 días.
+    let too_long = q.customer_id.is_none() && to - from > Duration::days(MAX_RANGE_DAYS);
+    if to <= from || too_long {
         return Err(AppError::BadRequest(
-            "Rango no válido: `to` debe ser posterior a `from` y el rango no puede superar 92 días"
-                .into(),
+            "Rango no válido: `to` debe ser posterior a `from` y el rango no puede superar 92 días".into(),
         ));
     }
     let mut tx = ctx.begin(&s.db).await?;
