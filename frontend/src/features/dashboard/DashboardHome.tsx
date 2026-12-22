@@ -13,6 +13,7 @@ import { StatusBadge } from '@/features/bookings/StatusBadge'
 import { formatTime, todayIn } from '@/shared/lib/datetime'
 import { formatMoney } from '@/shared/lib/money'
 import { useDashboardSummary } from './api'
+import { CustomersSection } from './CustomersSection'
 import { DailyChart } from './DailyChart'
 import { OccupancySection } from './OccupancySection'
 import { type PeriodId, periodRange, periods } from './periods'
@@ -226,6 +227,7 @@ function Reports({ timezone }: { timezone: string }) {
           </div>
 
           <OccupancySection range={range} />
+          <CustomersSection range={range} />
         </>
       )}
     </section>

@@ -192,12 +192,31 @@ describe('ocupación (Pro)', () => {
     ],
   }
 
+  const customersReport = {
+    timezone: 'America/Lima',
+    currency: 'PEN',
+    from_date: today,
+    to_date: today,
+    customers: { active: 4, returning: 1, new: 3 },
+    top_customers: [
+      { id: 'c9', name: 'Los Tigres', bookings: 4, no_shows: 1, revenue_cents: 32000 },
+      { id: 'c1', name: 'Carlos Ruiz', bookings: 1, no_shows: 0, revenue_cents: 8000 },
+    ],
+    channels: [
+      { channel: 'online', bookings: 2, cancelled: 1, completed: 1, no_show: 0, revenue_cents: 8000 },
+      { channel: 'panel', bookings: 2, cancelled: 0, completed: 0, no_show: 0, revenue_cents: 16000 },
+      { channel: 'recurring', bookings: 4, cancelled: 0, completed: 3, no_show: 1, revenue_cents: 32000 },
+    ],
+  }
+  const pro = () => ({
+    ...base('owner'),
+    'GET /api/v1/billing': billing(true),
+    'GET /api/v1/analytics/occupancy': { status: 200, body: occupancy },
+    'GET /api/v1/analytics/customers': { status: 200, body: customersReport },
+  })
+
   it('muestra el porcentaje, cada recurso y el mapa por día y hora', async () => {
-    const calls = mockApi({
-      ...base('owner'),
-      'GET /api/v1/billing': billing(true),
-      'GET /api/v1/analytics/occupancy': { status: 200, body: occupancy },
-    })
+    const calls = mockApi(pro())
     renderApp('/app')
     expect(await screen.findByText('3 h reservadas de 6 h abiertas')).toBeInTheDocument()
     const resources = screen.getByRole('region', { name: 'Ocupación por empleado' })
@@ -212,11 +231,30 @@ describe('ocupación (Pro)', () => {
     expect(q).toBe(`from_date=${startOfWeek(today)}&to_date=${addDays(startOfWeek(today), 6)}`)
   })
 
+  it('muestra quién repite, los mejores clientes y el canal', async () => {
+    mockApi(pro())
+    renderApp('/app')
+    const repeat = (await screen.findByText('Repiten')).parentElement as HTMLElement
+    expect(within(repeat).getByText('25 %')).toBeInTheDocument()
+    const top = screen.getByRole('region', { name: 'Mejores clientes' })
+    expect(within(top).getByRole('link', { name: 'Los Tigres' })).toHaveAttribute('href', '/app/customers/c9')
+    expect(within(top).getByText('1 sin presentarse')).toBeInTheDocument()
+    const channels = screen.getByRole('region', { name: 'Reservas por canal' })
+    expect(within(channels).getByText('Reservas fijas')).toBeInTheDocument()
+    expect(within(channels).getByText(/50 % canceladas · 0 % no se presentaron/)).toBeInTheDocument()
+    expect(within(channels).getByText(/0 % canceladas · 25 % no se presentaron/)).toBeInTheDocument()
+    // Sin citas pasadas no se calcula el % de no presentados.
+    expect(within(channels).getByText(/^0 % canceladas · 160,00/)).toBeInTheDocument()
+  })
+
   it('en Free invita a pasar a Pro y no pide la ocupación', async () => {
     const calls = mockApi({ ...base('owner'), 'GET /api/v1/billing': billing(false) })
     renderApp('/app')
-    expect(await screen.findByText('Disponible en el plan Pro.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Ver planes' })).toHaveAttribute('href', '/app/billing')
-    expect(calls.some((c) => c.path === '/api/v1/analytics/occupancy')).toBe(false)
+    expect(await screen.findAllByText('Disponible en el plan Pro.')).toHaveLength(2)
+    for (const link of screen.getAllByRole('link', { name: 'Ver planes' })) {
+      expect(link).toHaveAttribute('href', '/app/billing')
+    }
+    expect(screen.getByText('Clientes y canales')).toBeInTheDocument()
+    expect(calls.some((c) => c.path.startsWith('/api/v1/analytics/'))).toBe(false)
   })
 })

@@ -71,3 +71,47 @@ export function useOccupancy(range: { from: string; to: string }, enabled: boole
 export function occupancyPercent(booked: number, open: number): string {
   return open === 0 ? '—' : `${Math.round((booked / open) * 100)} %`
 }
+
+const channelSchema = z.enum(['online', 'panel', 'recurring'])
+export type Channel = z.infer<typeof channelSchema>
+
+export const customersReportSchema = z.object({
+  timezone: z.string(),
+  currency: z.string(),
+  from_date: z.string(),
+  to_date: z.string(),
+  customers: z.object({ active: z.number().int(), returning: z.number().int(), new: z.number().int() }),
+  top_customers: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      bookings: z.number().int(),
+      no_shows: z.number().int(),
+      revenue_cents: z.number().int(),
+    }),
+  ),
+  channels: z.array(
+    z.object({
+      channel: channelSchema,
+      bookings: z.number().int(),
+      cancelled: z.number().int(),
+      completed: z.number().int(),
+      no_show: z.number().int(),
+      revenue_cents: z.number().int(),
+    }),
+  ),
+})
+export type CustomersReport = z.infer<typeof customersReportSchema>
+
+/** Clientes nuevos y recurrentes, mejores clientes y canal de las reservas (plan Pro). */
+export function useCustomersReport(range: { from: string; to: string }, enabled: boolean) {
+  return useQuery({
+    queryKey: ['analytics', 'customers', range],
+    queryFn: () =>
+      apiRequest(
+        `/api/v1/analytics/customers?from_date=${range.from}&to_date=${range.to}`,
+        customersReportSchema,
+      ),
+    enabled,
+  })
+}

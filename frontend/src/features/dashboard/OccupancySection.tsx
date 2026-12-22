@@ -1,11 +1,10 @@
-import { Gauge } from 'lucide-react'
-import { Link } from 'react-router'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useVocabulary } from '@/features/auth/api'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { useBilling } from '@/features/billing/api'
 import { type Occupancy, occupancyPercent, useOccupancy } from './api'
 import { OccupancyHeatmap } from './OccupancyHeatmap'
+import { ProOnlyCard } from './ProOnlyCard'
 
 function hoursText(minutes: number): string {
   const h = minutes / 60
@@ -24,21 +23,10 @@ export function OccupancySection({ range }: { range: { from: string; to: string 
   if (!billing) return null
   if (!allowed) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Ocupación</CardTitle>
-          <CardDescription>
-            Descubre qué horas se llenan y cuáles quedan libres, por día de la semana.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap items-center gap-3 text-sm">
-          <Gauge aria-hidden="true" className="size-4 text-muted-foreground" />
-          <span>Disponible en el plan Pro.</span>
-          <Link to="/app/billing" className="font-medium text-primary underline-offset-4 hover:underline">
-            Ver planes
-          </Link>
-        </CardContent>
-      </Card>
+      <ProOnlyCard
+        title="Ocupación"
+        description="Descubre qué horas se llenan y cuáles quedan libres, por día de la semana."
+      />
     )
   }
 
