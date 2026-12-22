@@ -1,8 +1,8 @@
 # ReservaPro
 
 Plataforma SaaS multiempresa para gestionar reservas y operaciones comerciales.
-Primer mercado: barberías y peluquerías. La arquitectura admite añadir canchas
-deportivas, restaurantes y otros negocios basados en citas.
+Para barberías, peluquerías y canchas deportivas, sobre un mismo motor de reservas que admite otros
+negocios basados en citas.
 
 > Estado: panel completo (indicadores, calendario, agenda, clientes, catálogo, horarios, equipo con
 > invitaciones), página pública de reservas (el cliente puede cambiar o cancelar su cita con su enlace),

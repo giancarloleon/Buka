@@ -54,4 +54,6 @@
   clientes, y por canal (online, desde el panel o fijas) las reservas, cancelaciones, no presentados e ingresos.
 - [x] **F8.3 Comparar y exportar (Pro):** cada indicador y la ocupación frente al periodo anterior (la semana
   pasada, el mes pasado o los 30 días previos) y exportación de las reservas del periodo a CSV.
-- [ ] **Post-MVP:** restaurantes. Los pagos de las reservas son presenciales.
+- **Descartado:** el vertical de restaurantes (decidido el 22-12-2026). Los pagos de las reservas son presenciales.
+- [ ] **Pendientes abiertos:** los «Pendiente» de cada fase (pasarela de pago de las suscripciones, SMS/WhatsApp,
+  correos en HTML, revisión con lector de pantalla, monitorización externa…), cuando se prioricen.
