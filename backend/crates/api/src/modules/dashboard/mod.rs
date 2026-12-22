@@ -114,10 +114,10 @@ pub async fn summary(
 }
 
 /// Estados que cuentan como trabajo hecho o por hacer (ocupan agenda y generan ingresos).
-const BILLABLE: &str = "('pending', 'confirmed', 'completed')";
+pub(crate) const BILLABLE: &str = "('pending', 'confirmed', 'completed')";
 
 /// Condición "`col` cae entre las medianoches locales de `$2` y del día siguiente a `$3`" (zona `$4`).
-fn in_local_range(col: &str) -> String {
+pub(crate) fn in_local_range(col: &str) -> String {
     format!(
         "{col} >= ($2::date)::timestamp AT TIME ZONE $4 AND {col} < ($3::date + 1)::timestamp AT TIME ZONE $4"
     )

@@ -1,5 +1,5 @@
-//! Analítica avanzada (F8): ocupación por recurso y por hora, solo en Pro;
-//! permisos y aislamiento entre empresas.
+//! Analítica avanzada (F8): ocupación por recurso y por hora, y clientes y canal,
+//! solo en Pro; permisos y aislamiento entre empresas.
 
 #![allow(clippy::expect_used)]
 
@@ -184,9 +184,11 @@ async fn occupancy_is_pro_only(pool: PgPool) {
     .await
     .expect("expirar");
 
-    let res = owner.get(&uri(day(0), day(6))).await;
-    assert_eq!(res.status, StatusCode::PAYMENT_REQUIRED, "{:?}", res.body);
-    assert_eq!(res.error_code(), "plan_limit");
+    for path in [uri(day(0), day(6)), customers_uri(day(0), day(6))] {
+        let res = owner.get(&path).await;
+        assert_eq!(res.status, StatusCode::PAYMENT_REQUIRED, "{path}: {:?}", res.body);
+        assert_eq!(res.error_code(), "plan_limit");
+    }
 
     let billing = owner.get("/api/v1/billing").await.body;
     assert_eq!(billing["limits"]["analytics"], false);
@@ -221,8 +223,136 @@ async fn occupancy_permissions_validation_and_isolation(pool: PgPool) {
     let mut emp = app.client();
     login(&mut emp, "emp@example.com", "una-clave-segura").await;
     assert_eq!(emp.get(&q).await.status, StatusCode::FORBIDDEN);
+    let cq = customers_uri(day(1), day(1));
+    assert_eq!(emp.get(&cq).await.status, StatusCode::FORBIDDEN);
+
+    // Clientes: B no ve los de A.
+    assert_eq!(b.get(&cq).await.body["customers"]["active"], 0);
+    assert_eq!(b.get(&cq).await.body["top_customers"], json!([]));
+    assert_eq!(a.get(&cq).await.body["customers"]["active"], 1);
 
     // Rangos no válidos.
     assert_eq!(a.get(&uri(day(2), day(0))).await.status, StatusCode::BAD_REQUEST);
     assert_eq!(a.get(&uri(day(0), day(400))).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(a.get(&customers_uri(day(2), day(0))).await.status, StatusCode::BAD_REQUEST);
+}
+
+// --- F8.2 Clientes y canal ------------------------------------------------------
+
+fn customers_uri(from: NaiveDate, to: NaiveDate) -> String {
+    format!("/api/v1/analytics/customers?from_date={from}&to_date={to}")
+}
+
+/// Reserva del panel para un cliente ya existente.
+async fn book_for(
+    owner: &mut Client<'_>,
+    s: &Setup,
+    customer: &str,
+    date: NaiveDate,
+    time: &str,
+) -> String {
+    let res = owner
+        .post(
+            "/api/v1/bookings",
+            json!({"service_id": s.service, "employee_id": s.luis, "customer_id": customer,
+                   "starts_at": format!("{date}T{time}")}),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+    res.body["id"].as_str().expect("id").to_string()
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn customers_new_returning_top_and_channels(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let mut owner = app.client();
+    let s = setup(&mut owner, "canchas").await;
+
+    // Carlos ya reservó antes del periodo (se crea en el futuro y se mueve al pasado).
+    let res = owner
+        .post(
+            "/api/v1/bookings",
+            json!({"service_id": s.service, "employee_id": s.luis,
+                   "customer": {"full_name": "Carlos"}, "starts_at": format!("{}T09:00", day(5))}),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+    let carlos = res.body["customer_id"].as_str().expect("cliente").to_string();
+    let past = res.body["id"].as_str().expect("id").parse::<Uuid>().expect("uuid");
+    sqlx::query(
+        "UPDATE bookings SET starts_at = starts_at - interval '10 days',
+                             ends_at = ends_at - interval '10 days',
+                             occupied_until = occupied_until - interval '10 days'
+         WHERE id = $1",
+    )
+    .bind(past)
+    .execute(&pool)
+    .await
+    .expect("al pasado");
+
+    // En el periodo: Carlos desde el panel (una cancelada que no cuenta como cliente activo).
+    book_for(&mut owner, &s, &carlos, day(2), "09:00").await;
+    let cancelled = book_for(&mut owner, &s, &carlos, day(2), "10:00").await;
+    let res = owner
+        .post(&format!("/api/v1/bookings/{cancelled}/status"), json!({"status": "cancelled"}))
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+
+    // Ana, online desde la página pública.
+    let mut public = app.client();
+    let res = public
+        .post(
+            "/api/v1/public/canchas/bookings",
+            json!({"service_id": s.service, "starts_at": format!("{}T10:00", day(3)),
+                   "customer": {"full_name": "Ana", "phone": "+51 999 111 222"}}),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+
+    // Los Tigres, reserva fija de 2 semanas.
+    let res = owner
+        .post(
+            "/api/v1/booking-series",
+            json!({"service_id": s.service, "employee_id": s.marta, "first_date": day(4).to_string(),
+                   "start_time": "12:00", "weeks": 2, "customer": {"full_name": "Los Tigres"}}),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+
+    let res = owner.get(&customers_uri(day(1), day(14))).await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    let b = &res.body;
+    assert_eq!(b["currency"], "PEN");
+    assert_eq!(b["customers"], json!({"active": 3, "returning": 1, "new": 2}));
+
+    let top: Vec<(&str, i64, i64)> = b["top_customers"]
+        .as_array()
+        .expect("top")
+        .iter()
+        .map(|c| {
+            (
+                c["name"].as_str().expect("nombre"),
+                c["bookings"].as_i64().expect("n"),
+                c["revenue_cents"].as_i64().expect("ingresos"),
+            )
+        })
+        .collect();
+    assert_eq!(top, [("Los Tigres", 2, 16000), ("Carlos", 1, 8000), ("Ana", 1, 8000)]);
+    assert_eq!(b["top_customers"][1]["id"], carlos.as_str());
+
+    let row = |bookings: i64, cancelled: i64, revenue: i64| {
+        json!({"bookings": bookings, "cancelled": cancelled, "completed": 0, "no_show": 0,
+               "revenue_cents": revenue})
+    };
+    let mut expected = vec![row(1, 0, 8000), row(2, 1, 8000), row(2, 0, 16000)];
+    for (e, name) in expected.iter_mut().zip(["online", "panel", "recurring"]) {
+        e["channel"] = json!(name);
+    }
+    assert_eq!(b["channels"], json!(expected));
+
+    // Un periodo vacío: los tres canales a cero.
+    let res = owner.get(&customers_uri(day(40), day(41))).await;
+    assert_eq!(res.body["customers"], json!({"active": 0, "returning": 0, "new": 0}));
+    assert_eq!(res.body["channels"].as_array().expect("canales").len(), 3);
+    assert_eq!(res.body["channels"][2]["channel"], "recurring");
 }
