@@ -28,6 +28,8 @@ y en cada test (`#[sqlx::test]` crea una base de datos temporal por test).
 | `20261230000001_email_change_two_factor` | `email_change_requests`; `users.totp_secret` (cifrado), `totp_enabled_at`, `totp_last_step`; `recovery_codes`; `login_challenges` (sin RLS: identidad global) |
 | `20261231000001_billing` | `subscriptions` (una por empresa; las existentes quedan en Pro sin fin) y `subscription_events` (historial); índice `bookings (tenant_id, created_at)`; RLS con solo `SELECT, INSERT` para `reservapro_tenant` |
 | `20270101000001_plan_notices` | Tipos de aviso `plan_ending` y `plan_ended` (sin reserva: `notifications.booking_id` pasa a ser opcional); `subscriptions.ending_notice_for` y `ended_notice_for`, con `UPDATE` solo de esas columnas para `reservapro_tenant` |
+| `20270102000001_sports_courts` | Tipo de negocio `sports_court` |
+| `20270103000001_service_rates` | `service_rates`: tarifas por franja (día, hora de inicio, precio) por servicio, sin solapes por día (EXCLUDE); RLS |
 
 ### Identidad y empresas (F3.1)
 

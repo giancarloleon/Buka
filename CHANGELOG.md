@@ -4,6 +4,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F7.2 Tarifas por franja
+- Cada servicio o modalidad puede tener **franjas con precio propio** por día y hora de inicio, por ejemplo de
+  lunes a viernes de 18:00 a 23:00 a S/ 90, o sábado y domingo a S/ 90. Fuera de las franjas se cobra el precio
+  base. Se editan en «Modalidades» o «Servicios» → botón de tarifas, agrupando los días con la misma franja.
+- Cada hora libre trae su precio (`price_cents`). La página pública muestra «desde S/ 80» y el precio de cada
+  hora cuando varía, y el panel también al crear una reserva.
+- La reserva **congela** el precio de la franja en la que empieza: cambiar las tarifas no toca las reservas
+  hechas y reprogramar conserva el precio, como antes.
+- `GET/PUT /services/{id}/rates`, tabla `service_rates` con RLS y `min_price_cents`/`max_price_cents` en el
+  perfil público.
+
 ### Added — F7.1 Canchas deportivas
 - Tipo de negocio **Canchas deportivas** (`sports_court`) al registrarse. Reutiliza el motor de reservas: cada
   cancha es un recurso y cada modalidad (Fútbol 5 · 60 min) un servicio, con los mismos horarios, bloqueos,

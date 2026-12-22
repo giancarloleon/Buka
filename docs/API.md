@@ -77,6 +77,7 @@ Este archivo resume las convenciones.
 | GET · POST | `/api/v1/services` | lectura: todos · escritura: owner, admin | Servicios (nombre único por empresa → 409) |
 | GET · PATCH · DELETE | `/api/v1/services/{id}` | lectura: todos · escritura: owner, admin | |
 | PUT | `/api/v1/services/{id}/employees` | owner, admin | Sustituye los empleados que realizan el servicio |
+| GET · PUT | `/api/v1/services/{id}/rates` | lectura: todos · escritura: owner, admin | Tarifas por franja `{ rates: [{ weekday, starts_at, ends_at, price_cents }] }`; `PUT` las sustituye (422 si se solapan en un día). Fuera de las franjas se cobra `price_cents` del servicio |
 | GET · POST | `/api/v1/employees` | lectura: todos · escritura: owner, admin | Empleados; `POST` acepta `service_ids` |
 | GET · PATCH · DELETE | `/api/v1/employees/{id}` | lectura: todos · escritura: owner, admin | |
 | PUT | `/api/v1/employees/{id}/services` | owner, admin | Sustituye los servicios del empleado |
@@ -84,7 +85,7 @@ Este archivo resume las convenciones.
 | GET | `/api/v1/time-blocks?from&to&employee_id` | cualquier rol | Bloqueos que se solapan con el rango (por defecto, próximos 90 días) |
 | POST | `/api/v1/time-blocks` | owner, admin | Bloqueo de un empleado (`employee_id`) o de toda la sucursal (`branch_id`) |
 | DELETE | `/api/v1/time-blocks/{id}` | owner, admin | |
-| GET | `/api/v1/availability?service_id&date&employee_id` | cualquier rol | Horas libres de un día, combinando empleados |
+| GET | `/api/v1/availability?service_id&date&employee_id` | cualquier rol | Horas libres de un día, combinando empleados; cada hora trae su `price_cents` (tarifa de la franja o precio base) |
 | GET · POST | `/api/v1/customers?q=` | cualquier rol | Clientes (búsqueda por nombre, email o teléfono; máx. 200) |
 | GET · PATCH | `/api/v1/customers/{id}` | cualquier rol | Ficha del cliente con nº de reservas |
 | GET | `/api/v1/bookings?from&to&employee_id&customer_id&status` | cualquier rol | Reservas que se solapan con el rango (máx. 92 días salvo con `customer_id`) |
@@ -193,7 +194,7 @@ también exigen el token CSRF (la SPA lo gestiona sola).
 
 | Método | Ruta | Límite por IP | Descripción |
 |---|---|---|---|
-| GET | `/public/{slug}` | lectura (60, ≈2/s) | Negocio, servicios activos con empleados, nombres de empleados y `opening_hours` (horario semanal de la sucursal principal: `weekday`, `opens_at`, `closes_at`) |
+| GET | `/public/{slug}` | lectura (60, ≈2/s) | Negocio, servicios activos con empleados (con `min_price_cents`/`max_price_cents` según sus tarifas), nombres de empleados y `opening_hours` (horario semanal de la sucursal principal: `weekday`, `opens_at`, `closes_at`) |
 | GET | `/public/{slug}/availability?service_id&date&employee_id` | lectura | Horas libres para clientes |
 | GET | `/public/{slug}/availability/days?service_id&from&days&employee_id` | lectura | `{ available: [fechas] }`: días con alguna hora libre, de `from` durante `days` (1 a 14, por defecto 14) |
 | POST | `/public/{slug}/bookings` | escritura (5, ≈5/min) | Reserva del cliente; devuelve `manage_token` |

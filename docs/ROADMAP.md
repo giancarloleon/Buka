@@ -42,5 +42,7 @@
 - [x] **F7.1 Canchas deportivas:** tipo de negocio `sports_court` sobre el mismo motor (canchas como recursos,
   modalidades como servicios), textos adaptados en el panel, la página pública y los correos, recepción que
   gestiona todas las reservas y aviso de pago en el local para todos los negocios.
-- [ ] **F7.2** Tarifas por franja · **F7.3** Varias horas en una reserva online · **F7.4** Reservas fijas.
+- [x] **F7.2 Tarifas por franja:** precio por día y hora de inicio para cada servicio o modalidad, visible en
+  cada hora libre y congelado en la reserva.
+- [ ] **F7.3** Varias horas en una reserva online · **F7.4** Reservas fijas.
 - [ ] **Post-MVP:** analítica, restaurantes. Los pagos de las reservas son presenciales.
