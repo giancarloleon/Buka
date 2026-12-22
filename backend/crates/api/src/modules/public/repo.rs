@@ -25,7 +25,7 @@ pub async fn business(conn: &mut PgConnection, tenant_id: Uuid) -> sqlx::Result<
     // Datos de contacto de la sucursal principal (el MVP muestra una).
     sqlx::query_as(
         "SELECT t.name, t.slug, t.business_type, t.timezone, t.currency, t.max_advance_days,
-                b.address, b.phone
+                b.address, b.phone, t.max_public_slots
          FROM tenants t
          LEFT JOIN LATERAL (
              SELECT address, phone FROM branches WHERE tenant_id = t.id ORDER BY created_at, id LIMIT 1

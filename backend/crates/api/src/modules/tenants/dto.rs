@@ -33,6 +33,8 @@ pub struct TenantResponse {
     pub customer_change_min_hours: i32,
     /// Cuántas veces puede el cliente cambiar la hora de una reserva (0 = no puede).
     pub customer_max_reschedules: i32,
+    /// Cuántas horas puede elegir el cliente en una misma reserva online (1 a 4).
+    pub max_public_slots: i32,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -62,6 +64,8 @@ pub struct UpdateTenantRequest {
     pub customer_change_min_hours: Option<i32>,
     #[validate(range(min = 0, max = 10, message = "Entre 0 y 10 veces"))]
     pub customer_max_reschedules: Option<i32>,
+    #[validate(range(min = 1, max = 4, message = "Entre 1 y 4 horas"))]
+    pub max_public_slots: Option<i32>,
 }
 
 /// Intervalos permitidos (deben coincidir con el CHECK de la base de datos).

@@ -20,12 +20,23 @@ pub mod local_datetime {
     use serde::{Deserialize, Deserializer, de::Error};
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<NaiveDateTime, D::Error> {
-        let raw = String::deserialize(d)?;
-        NaiveDateTime::parse_from_str(&raw, "%Y-%m-%dT%H:%M")
-            .or_else(|_| NaiveDateTime::parse_from_str(&raw, "%Y-%m-%dT%H:%M:%S"))
-            .map_err(|_| {
-                D::Error::custom(format!("fecha y hora no válidas '{raw}' (AAAA-MM-DDTHH:MM)"))
-            })
+        parse(&String::deserialize(d)?).map_err(D::Error::custom)
+    }
+
+    /// Lista de fechas y horas locales con el mismo formato.
+    pub fn deserialize_vec<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<Vec<NaiveDateTime>, D::Error> {
+        Vec::<String>::deserialize(d)?
+            .iter()
+            .map(|raw| parse(raw).map_err(D::Error::custom))
+            .collect()
+    }
+
+    fn parse(raw: &str) -> Result<NaiveDateTime, String> {
+        NaiveDateTime::parse_from_str(raw, "%Y-%m-%dT%H:%M")
+            .or_else(|_| NaiveDateTime::parse_from_str(raw, "%Y-%m-%dT%H:%M:%S"))
+            .map_err(|_| format!("fecha y hora no válidas '{raw}' (AAAA-MM-DDTHH:MM)"))
     }
 }
 

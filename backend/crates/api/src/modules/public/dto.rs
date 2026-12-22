@@ -26,6 +26,8 @@ pub struct PublicBusiness {
     pub max_advance_days: i32,
     pub address: Option<String>,
     pub phone: Option<String>,
+    /// Cuántas horas puede elegir el cliente en una misma reserva (F7.3).
+    pub max_public_slots: i32,
 }
 
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
@@ -94,6 +96,11 @@ pub struct PublicBookingRequest {
     #[serde(deserialize_with = "crate::serde_time::local_datetime::deserialize")]
     #[schema(value_type = String, example = "2027-01-04T09:30")]
     pub starts_at: NaiveDateTime,
+    /// Horas adicionales (mismo servicio), hasta `max_public_slots` en total. Se crean como
+    /// reservas separadas en la misma operación: o todas o ninguna.
+    #[serde(default, deserialize_with = "crate::serde_time::local_datetime::deserialize_vec")]
+    #[schema(value_type = Vec<String>, example = json!(["2027-01-04T10:30"]))]
+    pub extra_starts_at: Vec<NaiveDateTime>,
     #[validate(nested)]
     pub customer: PublicCustomer,
     #[validate(length(max = 500, message = "Máximo 500 caracteres"))]
@@ -160,6 +167,16 @@ pub struct PublicBookingCreated {
     #[serde(flatten)]
     pub booking: PublicBookingView,
     /// Token secreto del enlace "gestionar mi reserva". Solo se devuelve aquí y en el email.
+    pub manage_token: String,
+    /// Las demás horas reservadas en la misma operación, cada una con su enlace.
+    pub also: Vec<PublicBookingLink>,
+}
+
+/// Una reserva con su enlace de gestión.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PublicBookingLink {
+    #[serde(flatten)]
+    pub booking: PublicBookingView,
     pub manage_token: String,
 }
 

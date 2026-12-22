@@ -12,8 +12,9 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        AvailableDays, AvailableDaysQuery, ManageQuery, PublicBookingCreated, PublicBookingRequest,
-        PublicBookingView, PublicCancelRequest, PublicProfile, PublicRescheduleRequest,
+        AvailableDays, AvailableDaysQuery, ManageQuery, PublicBookingCreated, PublicBookingLink,
+        PublicBookingRequest, PublicBookingView, PublicCancelRequest, PublicProfile,
+        PublicRescheduleRequest,
     },
     repo,
 };
@@ -158,25 +159,124 @@ pub async fn create_booking_public(
         notes: None,
     };
 
-    let id = create_booking(
-        &mut tx,
+    // Varias horas (F7.3): todas distintas y dentro del máximo del negocio.
+    let max_slots: i32 = sqlx::query_scalar("SELECT max_public_slots FROM tenants WHERE id = $1")
+        .bind(tenant_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let mut starts = vec![req.starts_at];
+    starts.extend(req.extra_starts_at.iter().copied());
+    if starts.len() > usize::try_from(max_slots).unwrap_or(1) {
+        return Err(field_error(
+            "extra_starts_at",
+            &if max_slots == 1 {
+                "Este negocio admite una sola hora por reserva".to_string()
+            } else {
+                format!("Puedes elegir como mucho {max_slots} horas")
+            },
+        ));
+    }
+    let mut unique = starts.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    if unique.len() != starts.len() {
+        return Err(field_error("extra_starts_at", "Has elegido la misma hora dos veces"));
+    }
+
+    let now = Utc::now();
+    let mut created: Vec<PublicBookingLink> = Vec::with_capacity(starts.len());
+    let mut first: Option<(Uuid, Uuid)> = None; // (cliente, empleado) de la primera hora
+    for start in starts {
+        let (customer_ref, employee_id) = match first {
+            None => (CustomerRef::Public(&customer), req.employee_id),
+            // Mismo cliente para todas las horas y, si no eligió cancha o profesional,
+            // la misma que la primera hora cuando está libre (18:00 y 19:00 seguidas).
+            Some((customer_id, first_employee)) => {
+                let employee = match req.employee_id {
+                    Some(e) => Some(e),
+                    None => {
+                        same_employee_if_free(
+                            &mut tx,
+                            tenant_id,
+                            req.service_id,
+                            start,
+                            first_employee,
+                            now,
+                        )
+                        .await?
+                    }
+                };
+                (CustomerRef::Existing(customer_id), employee)
+            }
+        };
+        let id = create_booking(
+            &mut tx,
+            tenant_id,
+            NewBookingInput {
+                service_id: req.service_id,
+                employee_id,
+                customer: customer_ref,
+                starts_at: start,
+                notes: req.notes.as_deref(),
+                channel: Channel::Public { now },
+            },
+        )
+        .await?;
+        if first.is_none() {
+            let (customer_id, employee_id): (Uuid, Uuid) = sqlx::query_as(
+                "SELECT customer_id, employee_id FROM bookings WHERE tenant_id = $1 AND id = $2",
+            )
+            .bind(tenant_id)
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+            first = Some((customer_id, employee_id));
+        }
+        // Enlace para la pantalla de confirmación; el correo (en cola) lleva el suyo.
+        let manage_token = new_booking_link(&mut tx, tenant_id, id).await?;
+        let booking = repo::view(&mut tx, tenant_id, id).await?.ok_or(AppError::NotFound)?;
+        created.push(PublicBookingLink { booking, manage_token });
+    }
+    tx.commit().await?;
+    tracing::info!(%tenant_id, bookings = created.len(), "reserva creada desde la página pública");
+    let mut created = created.into_iter();
+    let main = created.next().ok_or(AppError::NotFound)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(PublicBookingCreated {
+            booking: main.booking,
+            manage_token: main.manage_token,
+            also: created.collect(),
+        }),
+    ))
+}
+
+/// `Some(employee_id)` si ese empleado (o cancha) tiene libre `start` para el servicio.
+async fn same_employee_if_free(
+    conn: &mut sqlx::PgConnection,
+    tenant_id: Uuid,
+    service_id: Uuid,
+    start: chrono::NaiveDateTime,
+    employee_id: Uuid,
+    now: chrono::DateTime<Utc>,
+) -> AppResult<Option<Uuid>> {
+    let day = availability::compute(
+        conn,
         tenant_id,
-        NewBookingInput {
-            service_id: req.service_id,
-            employee_id: req.employee_id,
-            customer: CustomerRef::Public(&customer),
-            starts_at: req.starts_at,
-            notes: req.notes.as_deref(),
-            channel: Channel::Public { now: Utc::now() },
-        },
+        availability::Query { service_id, date: start.date(), employee_id: Some(employee_id), now },
     )
     .await?;
-    // Enlace para la pantalla de confirmación; el correo (en cola) lleva el suyo.
-    let token = new_booking_link(&mut tx, tenant_id, id).await?;
-    let booking = repo::view(&mut tx, tenant_id, id).await?.ok_or(AppError::NotFound)?;
-    tx.commit().await?;
-    tracing::info!(booking_id = %id, %tenant_id, "reserva creada desde la página pública");
-    Ok((StatusCode::CREATED, Json(PublicBookingCreated { booking, manage_token: token })))
+    let tz: chrono_tz::Tz = day.timezone.parse().unwrap_or(chrono_tz::UTC);
+    let free =
+        day.slots.iter().any(|slot| slot.starts_at.with_timezone(&tz).naive_local() == start);
+    Ok(free.then_some(employee_id))
+}
+
+fn field_error(field: &str, message: &str) -> AppError {
+    AppError::Validation(vec![crate::error::FieldError {
+        field: field.into(),
+        message: message.into(),
+    }])
 }
 
 #[utoipa::path(get, path = "/api/v1/public/{slug}/bookings/{id}", tag = "public", params(ManageQuery),

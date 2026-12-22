@@ -323,3 +323,86 @@ async fn rates_are_validated_permissioned_and_isolated(pool: PgPool) {
         StatusCode::NOT_FOUND
     );
 }
+
+// --- Varias horas en una reserva online (F7.3) ------------------------------------------
+
+async fn public_multi(app: &TestApp, slug: &str, s: &Courts, times: &[&str]) -> TestResponse {
+    let date = day(3);
+    let mut body = json!({
+        "service_id": s.service,
+        "starts_at": format!("{date}T{}", times[0]),
+        "customer": {"full_name": "Los Tigres", "phone": "+51 999 111 222"},
+    });
+    if times.len() > 1 {
+        body["extra_starts_at"] =
+            json!(times[1..].iter().map(|t| format!("{date}T{t}")).collect::<Vec<_>>());
+    }
+    app.client().post(&format!("/api/v1/public/{slug}/bookings"), body).await
+}
+
+async fn count(pool: &PgPool, table: &str, tenant: Uuid) -> i64 {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM {table} WHERE tenant_id = $1"
+    )))
+    .bind(tenant)
+    .fetch_one(pool)
+    .await
+    .expect("contar")
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn customers_book_consecutive_hours_on_the_same_court(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let mut owner = app.client();
+    let s = setup(&mut owner, "golazo").await;
+    put_rates(&mut owner, &s.service, night_rates()).await;
+    let profile = app.client().get("/api/v1/public/golazo").await.body;
+    assert_eq!(profile["business"]["max_public_slots"], 2, "canchas: 2 horas por defecto");
+
+    let res = public_multi(&app, "golazo", &s, &["17:00", "18:00"]).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+    let also = res.body["also"].as_array().expect("also");
+    assert_eq!(also.len(), 1);
+    assert_eq!(res.body["employee_name"], also[0]["employee_name"], "la misma cancha");
+    // Cada hora con su tarifa y su propio enlace; un solo cliente.
+    assert_eq!(
+        (res.body["price_cents"].clone(), also[0]["price_cents"].clone()),
+        (json!(8000), json!(9000))
+    );
+    assert_ne!(res.body["manage_token"], also[0]["manage_token"]);
+    assert_eq!(count(&pool, "customers", s.tenant).await, 1);
+    assert_eq!(count(&pool, "bookings", s.tenant).await, 2);
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn multi_hour_bookings_are_limited_and_all_or_nothing(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let mut owner = app.client();
+    let s = setup(&mut owner, "golazo").await;
+
+    let res = public_multi(&app, "golazo", &s, &["17:00", "18:00", "19:00"]).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.error_fields(), ["extra_starts_at"]);
+    let res = public_multi(&app, "golazo", &s, &["17:00", "17:00"]).await;
+    assert_eq!(res.error_fields(), ["extra_starts_at"]);
+
+    // La segunda hora está ocupada en las dos canchas: no se crea ninguna.
+    assert_eq!(book(&mut owner, &s, &s.courts[0], "19:00").await.status, StatusCode::CREATED);
+    assert_eq!(book(&mut owner, &s, &s.courts[1], "19:00").await.status, StatusCode::CREATED);
+    let before = count(&pool, "bookings", s.tenant).await;
+    let res = public_multi(&app, "golazo", &s, &["18:00", "19:00"]).await;
+    assert!(res.status.is_client_error(), "{:?}", res.body);
+    assert_eq!(count(&pool, "bookings", s.tenant).await, before, "ni la primera hora");
+
+    // Una barbería admite una hora por defecto, y el negocio puede ampliarlo.
+    let mut salon = app.client();
+    common::register_owner(&mut salon, "centro@example.com", "centro").await;
+    assert_eq!(
+        app.client().get("/api/v1/public/centro").await.body["business"]["max_public_slots"],
+        1
+    );
+    let res = salon.patch("/api/v1/tenant", json!({"max_public_slots": 5})).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let res = salon.patch("/api/v1/tenant", json!({"max_public_slots": 2})).await;
+    assert_eq!(res.body["max_public_slots"], 2);
+}

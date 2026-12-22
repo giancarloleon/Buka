@@ -41,8 +41,9 @@ pub struct NewTenant<'a> {
 
 pub async fn insert_tenant(conn: &mut PgConnection, t: NewTenant<'_>) -> sqlx::Result<Uuid> {
     sqlx::query_scalar(
-        "INSERT INTO tenants (slug, name, business_type, timezone, currency)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id",
+        "INSERT INTO tenants (slug, name, business_type, timezone, currency, max_public_slots)
+         VALUES ($1, $2, $3, $4, $5, CASE WHEN $3 = 'sports_court' THEN 2 ELSE 1 END)
+         RETURNING id",
     )
     .bind(t.slug)
     .bind(t.name)
