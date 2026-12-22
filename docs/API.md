@@ -189,8 +189,9 @@ también exigen el token CSRF (la SPA lo gestiona sola).
 
 | Método | Ruta | Límite por IP | Descripción |
 |---|---|---|---|
-| GET | `/public/{slug}` | lectura (60, ≈2/s) | Negocio, servicios activos con empleados y nombres de empleados |
+| GET | `/public/{slug}` | lectura (60, ≈2/s) | Negocio, servicios activos con empleados, nombres de empleados y `opening_hours` (horario semanal de la sucursal principal: `weekday`, `opens_at`, `closes_at`) |
 | GET | `/public/{slug}/availability?service_id&date&employee_id` | lectura | Horas libres para clientes |
+| GET | `/public/{slug}/availability/days?service_id&from&days&employee_id` | lectura | `{ available: [fechas] }`: días con alguna hora libre, de `from` durante `days` (1 a 14, por defecto 14) |
 | POST | `/public/{slug}/bookings` | escritura (5, ≈5/min) | Reserva del cliente; devuelve `manage_token` |
 | GET | `/public/{slug}/bookings/{id}?token=` | lectura | Ver la reserva con el token de su enlace |
 | POST | `/public/{slug}/bookings/{id}/cancel` | escritura | `{ token }`; cancela dentro del plazo del negocio |

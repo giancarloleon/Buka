@@ -4,6 +4,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Changed — Página pública más amable para el cliente
+- Cabecera del negocio con iniciales, tipo de negocio y estado de hoy («Abierto ahora · hasta las 19:00»,
+  «Cerrado ahora · abre hoy a las 15:00», «Hoy cerrado»). Incluye el horario de la semana desplegable, la
+  dirección con enlace a Google Maps y botones **Llamar** y **WhatsApp**. WhatsApp solo aparece si el teléfono
+  está en formato internacional.
+- Si el servicio lo hace un solo profesional, se salta el paso «¿Con quién?».
+- Calendario por semanas con flechas, «Hoy» y «Mañana», y el mes visible. Sustituye al campo de fecha suelto.
+  Los días sin horas libres salen desactivados y, si el día elegido no tiene ninguna, se pasa solo al primero
+  que sí tenga. Las horas se agrupan en mañana, tarde y noche.
+- Barra con el resumen (servicio, precio, día, hora y duración) y el botón **Continuar**, fija abajo en el
+  móvil. El resumen antes de confirmar muestra la fecha en palabras.
+- API: `opening_hours` en el perfil público y `GET /public/{slug}/availability/days`. La página «gestionar mi
+  reserva» usa el mismo calendario para cambiar la hora.
+
 ### Added — F6.3 Avisos del fin del plan
 - Correo al propietario y a los administradores **3 días antes** de que termine la prueba de Pro o un
   periodo pagado («termina en 3 días», «vence mañana»), y otro **cuando termina** («ha pasado al plan
