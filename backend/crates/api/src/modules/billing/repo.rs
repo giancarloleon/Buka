@@ -9,6 +9,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::domain::{Plan, Subscription};
+use crate::modules::tenants::domain::BusinessType;
 
 pub async fn find(conn: &mut PgConnection, tenant_id: Uuid) -> sqlx::Result<Option<Subscription>> {
     sqlx::query_as::<_, Subscription>(
@@ -117,6 +118,13 @@ pub async fn recent_events(
     .bind(limit)
     .fetch_all(conn)
     .await
+}
+
+pub async fn business_type(conn: &mut PgConnection, tenant_id: Uuid) -> sqlx::Result<BusinessType> {
+    sqlx::query_scalar("SELECT business_type FROM tenants WHERE id = $1")
+        .bind(tenant_id)
+        .fetch_one(conn)
+        .await
 }
 
 pub async fn active_employees(conn: &mut PgConnection, tenant_id: Uuid) -> sqlx::Result<i64> {

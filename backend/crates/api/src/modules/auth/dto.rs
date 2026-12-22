@@ -81,6 +81,8 @@ pub struct TenantSummary {
     pub role: Role,
     /// Ficha de empleado vinculada a la cuenta en esta empresa, si la hay.
     pub employee_id: Option<Uuid>,
+    /// Decide el vocabulario del panel (empleados o canchas).
+    pub business_type: BusinessType,
 }
 
 /// Usuario autenticado y su empresa activa.

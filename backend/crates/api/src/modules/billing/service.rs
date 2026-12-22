@@ -57,8 +57,10 @@ pub async fn ensure_can_activate_employee(
     };
     repo::lock_usage(conn, tenant_id).await?;
     if repo::active_employees(conn, tenant_id).await? >= max {
+        let kind = repo::business_type(conn, tenant_id).await?;
         return Err(AppError::PlanLimit(format!(
-            "El plan Free incluye {max} empleado activo. {UPGRADE_HINT}"
+            "El plan Free incluye {}. {UPGRADE_HINT}",
+            kind.active_resources(max)
         )));
     }
     Ok(())

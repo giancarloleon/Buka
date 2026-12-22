@@ -13,6 +13,25 @@ use validator::ValidationError;
 pub enum BusinessType {
     Barbershop,
     HairSalon,
+    /// Canchas deportivas: cada cancha es un recurso (`employees`) y cada modalidad un servicio.
+    SportsCourt,
+}
+
+impl BusinessType {
+    /// Los recursos son canchas, no personas: sin cuentas vinculadas ni «su agenda».
+    pub fn uses_courts(self) -> bool {
+        self == BusinessType::SportsCourt
+    }
+
+    /// «1 empleado activo» / «1 cancha activa».
+    pub fn active_resources(self, n: i64) -> String {
+        match (self.uses_courts(), n == 1) {
+            (true, true) => format!("{n} cancha activa"),
+            (true, false) => format!("{n} canchas activas"),
+            (false, true) => format!("{n} empleado activo"),
+            (false, false) => format!("{n} empleados activos"),
+        }
+    }
 }
 
 fn invalid(code: &'static str, message: &'static str) -> ValidationError {

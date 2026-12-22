@@ -137,7 +137,9 @@ pub async fn find_tenant_summary(
     user_id: Uuid,
 ) -> sqlx::Result<Option<TenantSummary>> {
     sqlx::query_as(
-        "SELECT t.id, t.slug, t.name, m.role, e.id AS employee_id
+        "SELECT t.id, t.slug, t.name, m.role,
+                CASE WHEN t.business_type = 'sports_court' THEN NULL ELSE e.id END AS employee_id,
+                t.business_type
          FROM tenants t
          JOIN memberships m ON m.tenant_id = t.id
          LEFT JOIN employees e ON e.tenant_id = t.id AND e.user_id = m.user_id

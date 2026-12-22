@@ -13,6 +13,12 @@ pub fn local_time(starts_at: DateTime<Utc>, timezone: &str) -> String {
         .unwrap_or_else(|_| starts_at.to_rfc3339())
 }
 
+/// «Corte con Luis» / «Fútbol 5 en Cancha 1».
+fn what(b: &BookingInfo) -> String {
+    let joiner = if b.business_type.uses_courts() { "en" } else { "con" };
+    format!("{} {joiner} {}", b.service_name, b.employee_name)
+}
+
 pub struct Message {
     pub subject: String,
     pub text: String,
@@ -64,13 +70,15 @@ pub fn customer(kind: Kind, b: &BookingInfo, manage_url: Option<&str>) -> Messag
         Some(url) => format!("\n\nPara ver, cambiar o cancelar tu reserva:\n{url}"),
         None => String::new(),
     };
+    // No hay pagos online: se paga en el local.
+    let payment =
+        if kind == Kind::BookingCancelled { "" } else { "\nEl pago se hace en el local." };
     Message {
         subject,
         text: format!(
-            "Hola {name},\n\n{intro}\n\n{service} con {employee}\n{when}{link}\n\n{business}",
+            "Hola {name},\n\n{intro}\n\n{what}\n{when}{payment}{link}\n\n{business}",
             name = b.customer_name,
-            service = b.service_name,
-            employee = b.employee_name,
+            what = what(b),
             business = b.business_name,
         ),
     }
@@ -109,10 +117,9 @@ pub fn team(kind: Kind, b: &BookingInfo, agenda_url: &str) -> Message {
     Message {
         subject,
         text: format!(
-            "{intro}\n\n{service} con {employee}\n{when}\nCliente: {customer}{contact}\n\n\
+            "{intro}\n\n{what}\n{when}\nCliente: {customer}{contact}\n\n\
              Agenda: {agenda_url}",
-            service = b.service_name,
-            employee = b.employee_name,
+            what = what(b),
             customer = b.customer_name,
             contact = if contact.is_empty() { String::new() } else { format!(" ({contact})") },
         ),
@@ -123,11 +130,14 @@ pub fn team(kind: Kind, b: &BookingInfo, agenda_url: &str) -> Message {
 mod tests {
     use chrono::TimeZone;
 
+    use crate::modules::tenants::domain::BusinessType;
+
     use super::*;
 
     fn info(status: BookingStatus) -> BookingInfo {
         BookingInfo {
             status,
+            business_type: BusinessType::Barbershop,
             starts_at: Utc.with_ymd_and_hms(2027, 1, 5, 15, 0, 0).unwrap(),
             timezone: "America/Lima".into(),
             business_name: "Barbería Centro".into(),
@@ -151,6 +161,11 @@ mod tests {
         let url = "http://app.test/b/centro/reserva/1?token=t";
         let created = customer(Kind::BookingCreated, &info(BookingStatus::Confirmed), Some(url));
         assert!(created.text.contains("confirmada") && created.text.contains(url));
+        assert!(
+            created
+                .text
+                .contains("Corte con Luis\n05/01/2027 a las 10:00\nEl pago se hace en el local.")
+        );
         let pending = customer(Kind::BookingCreated, &info(BookingStatus::Pending), Some(url));
         assert!(pending.subject.starts_with("Solicitud") && pending.text.contains("pendiente"));
         let reminder = customer(Kind::BookingReminder, &info(BookingStatus::Confirmed), Some(url));
@@ -163,6 +178,15 @@ mod tests {
         assert!(moved.subject.starts_with("Has cambiado tu reserva") && moved.text.contains(url));
         let cancelled = customer(Kind::BookingCancelled, &info(BookingStatus::Cancelled), None);
         assert!(cancelled.text.contains("cancelado") && !cancelled.text.contains("http"));
+        assert!(!cancelled.text.contains("El pago"));
+        let court = BookingInfo {
+            business_type: BusinessType::SportsCourt,
+            service_name: "Fútbol 5".into(),
+            employee_name: "Cancha 1".into(),
+            ..info(BookingStatus::Confirmed)
+        };
+        assert!(customer(Kind::BookingCreated, &court, None).text.contains("Fútbol 5 en Cancha 1"));
+        assert!(team(Kind::TeamBookingCreated, &court, "u").text.contains("Fútbol 5 en Cancha 1"));
     }
 
     #[test]

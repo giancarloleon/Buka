@@ -23,7 +23,10 @@ use crate::{
     db,
     error::AppResult,
     mail::Email,
-    modules::notifications::{Kind, repo as notifications_repo, templates::local_time},
+    modules::{
+        notifications::{Kind, repo as notifications_repo, templates::local_time},
+        tenants::domain::BusinessType,
+    },
 };
 
 /// Antelación del aviso de fin de periodo.
@@ -116,6 +119,7 @@ pub async fn enqueue_due(pool: &PgPool) -> AppResult<usize> {
 /// Datos del negocio para el texto.
 pub struct NoticeContext<'a> {
     pub business_name: &'a str,
+    pub business_type: BusinessType,
     pub timezone: &'a str,
     pub billing_url: &'a str,
     pub billing: &'a BillingConfig,
@@ -133,14 +137,15 @@ pub async fn prepare(
         return Ok(None);
     };
     let sub = service::subscription(conn, tenant_id).await?;
-    let (business_name, timezone): (String, String) =
-        sqlx::query_as("SELECT name, timezone FROM tenants WHERE id = $1")
+    let (business_name, timezone, business_type): (String, String, BusinessType) =
+        sqlx::query_as("SELECT name, timezone, business_type FROM tenants WHERE id = $1")
             .bind(tenant_id)
             .fetch_one(&mut *conn)
             .await?;
     let billing_url = format!("{}/app/billing", config.app_public_url);
     let ctx = NoticeContext {
         business_name: &business_name,
+        business_type,
         timezone: &timezone,
         billing_url: &billing_url,
         billing: &config.billing,
@@ -164,10 +169,10 @@ pub fn format_price(cents: i64, currency: &str) -> String {
 }
 
 /// Lo que cambia en Free, generado a partir de los límites (una sola fuente).
-fn free_summary(l: &Limits) -> String {
+fn free_summary(l: &Limits, kind: BusinessType) -> String {
     let mut parts = Vec::new();
     if let Some(n) = l.max_active_employees {
-        parts.push(format!("{n} empleado activo"));
+        parts.push(kind.active_resources(n));
     }
     if let Some(n) = l.max_monthly_bookings {
         parts.push(format!("{n} reservas al mes"));
@@ -218,7 +223,7 @@ pub fn ending(
         "Hola,\n\n{intro} Después pasará al plan Free ({free}). No se borra ningún dato.\n\n\
          Para seguir con Pro, paga antes de esa fecha; el periodo nuevo empezará cuando termine \
          el actual.\n\n{pay}\n\nReservaPro",
-        free = free_summary(&Plan::Free.limits()),
+        free = free_summary(&Plan::Free.limits(), ctx.business_type),
         pay = how_to_pay(ctx),
     );
     Some((subject, text))
@@ -240,7 +245,7 @@ pub fn ended(
          ({free}). Tus datos siguen intactos: empleados, clientes y reservas.\n\n\
          Para volver a Pro:\n{pay}\n\nReservaPro",
         business = ctx.business_name,
-        free = free_summary(&Plan::Free.limits()),
+        free = free_summary(&Plan::Free.limits(), ctx.business_type),
         pay = how_to_pay(ctx),
     );
     Some((format!("{} ha pasado al plan Free", ctx.business_name), text))
@@ -268,6 +273,7 @@ mod tests {
     fn ctx(b: &BillingConfig) -> NoticeContext<'_> {
         NoticeContext {
             business_name: "Barbería Centro",
+            business_type: BusinessType::Barbershop,
             timezone: "America/Lima",
             billing_url: "http://app.test/app/billing",
             billing: b,
@@ -293,6 +299,9 @@ mod tests {
         assert_eq!(subject, "Barbería Centro: tu prueba de Pro termina en 3 días");
         assert!(text.contains("termina el 15/01/2027 a las 12:00"), "{text}");
         assert!(text.contains("1 empleado activo, 50 reservas al mes, sin cuentas para el equipo"));
+        let courts = NoticeContext { business_type: BusinessType::SportsCourt, ..ctx(&b) };
+        let (_, text) = ending(&pro(at(15, 17), true), at(12, 17), &courts).unwrap();
+        assert!(text.contains("(1 cancha activa, 50 reservas al mes"), "{text}");
         assert!(text.contains("S/ 49,00 al mes.\nYape al 999 999 999"), "{text}");
         assert!(text.contains("http://app.test/app/billing"));
 

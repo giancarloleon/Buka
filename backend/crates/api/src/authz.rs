@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::{
     db,
     error::{AppError, AppResult},
-    modules::auth::session::AuthSession,
+    modules::{auth::session::AuthSession, tenants::domain::BusinessType},
     state::AppState,
 };
 
@@ -70,12 +70,13 @@ pub struct TenantCtx {
     pub role: Role,
     /// Ficha de empleado vinculada a la cuenta, si la hay.
     pub employee_id: Option<Uuid>,
+    pub business_type: BusinessType,
 }
 
 /// Qué reservas puede ver y gestionar el usuario.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BookingScope {
-    /// Todas las de la empresa (propietario y administradores).
+    /// Todas las de la empresa (propietario y administradores; en canchas, también recepción).
     All,
     /// Solo las de su ficha de empleado.
     Employee(Uuid),
@@ -91,10 +92,12 @@ impl TenantCtx {
         }
     }
 
-    /// Reservas a las que tiene acceso. Un empleado sin ficha vinculada no gestiona ninguna.
+    /// Reservas a las que tiene acceso. Un empleado sin ficha vinculada no gestiona ninguna,
+    /// salvo en canchas: allí el rol empleado es recepción y gestiona todas.
     pub fn booking_scope(&self) -> AppResult<BookingScope> {
         match self.role {
             Role::Owner | Role::Admin => Ok(BookingScope::All),
+            Role::Employee if self.business_type.uses_courts() => Ok(BookingScope::All),
             Role::Employee => {
                 self.employee_id.map(BookingScope::Employee).ok_or(AppError::Forbidden)
             }
@@ -103,8 +106,11 @@ impl TenantCtx {
 
     /// ¿Puede modificar el horario y los bloqueos de este empleado? Propietario y
     /// administradores, los de cualquiera; un empleado, solo los suyos.
+    /// En canchas, recepción gestiona los horarios y bloqueos de todas las canchas.
     pub fn can_manage_employee_agenda(&self, employee_id: Uuid) -> bool {
-        self.role.can(Permission::CatalogWrite) || self.employee_id == Some(employee_id)
+        self.role.can(Permission::CatalogWrite)
+            || self.business_type.uses_courts()
+            || self.employee_id == Some(employee_id)
     }
 
     /// Abre una transacción con RLS activado para esta empresa.
@@ -122,7 +128,15 @@ impl FromRequestParts<AppState> for TenantCtx {
     ) -> Result<Self, Self::Rejection> {
         let session = AuthSession::from_request_parts(parts, state).await?;
         let (tenant_id, role) = session.tenant.ok_or(AppError::Forbidden)?;
-        Ok(Self { tenant_id, user_id: session.user_id, role, employee_id: session.employee_id })
+        let business_type = session.business_type.ok_or(AppError::Forbidden)?;
+        Ok(Self {
+            tenant_id,
+            user_id: session.user_id,
+            role,
+            // En canchas las cuentas no se vinculan a un recurso.
+            employee_id: session.employee_id.filter(|_| !business_type.uses_courts()),
+            business_type,
+        })
     }
 }
 
@@ -131,7 +145,24 @@ mod tests {
     use super::*;
 
     fn ctx(role: Role, employee_id: Option<Uuid>) -> TenantCtx {
-        TenantCtx { tenant_id: Uuid::nil(), user_id: Uuid::nil(), role, employee_id }
+        TenantCtx {
+            tenant_id: Uuid::nil(),
+            user_id: Uuid::nil(),
+            role,
+            employee_id,
+            business_type: BusinessType::Barbershop,
+        }
+    }
+
+    #[test]
+    fn court_front_desk_manages_every_booking_and_court() {
+        let court =
+            TenantCtx { business_type: BusinessType::SportsCourt, ..ctx(Role::Employee, None) };
+        assert_eq!(court.booking_scope().ok(), Some(BookingScope::All));
+        assert!(court.can_manage_employee_agenda(Uuid::now_v7()));
+        // Pero no toca el catálogo ni el equipo.
+        assert!(court.require(Permission::CatalogWrite).is_err());
+        assert!(court.require(Permission::MembersManage).is_err());
     }
 
     #[test]

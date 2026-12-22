@@ -277,7 +277,13 @@ pub fn registration(email: &str, slug: &str) -> Value {
 /// Registra un negocio con el email ya verificado y devuelve el `tenant_id`.
 /// El cliente queda con sesión. Su correo de verificación se retira de la bandeja.
 pub async fn register_owner(client: &mut Client<'_>, email: &str, slug: &str) -> String {
-    let res = register_unverified(client, email, slug).await;
+    register_owner_with(client, email, registration(email, slug)).await
+}
+
+/// Como `register_owner`, con un cuerpo de registro propio (p. ej. otro tipo de negocio).
+pub async fn register_owner_with(client: &mut Client<'_>, email: &str, body: Value) -> String {
+    let res = client.post("/api/v1/auth/register", body).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
     if is_memory(&client.app.state.mailer) {
         let token = client.app.take_verification_email(email).await;
         let verified = client.post("/api/v1/auth/email/verify", json!({ "token": token })).await;

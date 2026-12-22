@@ -137,6 +137,12 @@ pub async fn create_invitation(
             field: Some("email"),
         });
     }
+    if req.employee_id.is_some() && ctx.business_type.uses_courts() {
+        return Err(field(
+            "employee_id",
+            "En un negocio de canchas las cuentas no se vinculan a una cancha",
+        ));
+    }
     if let Some(employee_id) = req.employee_id {
         ensure_owned(
             &mut tx,

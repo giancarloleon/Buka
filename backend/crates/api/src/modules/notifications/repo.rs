@@ -10,7 +10,7 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::Kind;
-use crate::modules::bookings::domain::BookingStatus;
+use crate::modules::{bookings::domain::BookingStatus, tenants::domain::BusinessType};
 
 // --- Enlaces "gestionar mi reserva" ------------------------------------------------
 
@@ -190,6 +190,7 @@ pub async fn claim_due(pool: &PgPool, limit: i64) -> sqlx::Result<Vec<Claimed>> 
 #[derive(Debug, sqlx::FromRow)]
 pub struct BookingInfo {
     pub status: BookingStatus,
+    pub business_type: BusinessType,
     pub starts_at: DateTime<Utc>,
     pub timezone: String,
     pub business_name: String,
@@ -207,7 +208,7 @@ pub async fn booking_info(
     booking_id: Uuid,
 ) -> sqlx::Result<Option<BookingInfo>> {
     sqlx::query_as(
-        "SELECT b.status, b.starts_at, br.timezone, t.name AS business_name, t.slug,
+        "SELECT b.status, t.business_type, b.starts_at, br.timezone, t.name AS business_name, t.slug,
                 s.name AS service_name, e.display_name AS employee_name,
                 c.full_name AS customer_name, c.email::text AS customer_email, c.phone AS customer_phone
          FROM bookings b

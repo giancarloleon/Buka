@@ -16,6 +16,7 @@ use uuid::Uuid;
 use crate::{
     authz::Role,
     error::{AppError, AppResult},
+    modules::tenants::domain::BusinessType,
     state::AppState,
 };
 
@@ -133,6 +134,8 @@ pub struct AuthSession {
     pub tenant: Option<(Uuid, Role)>,
     /// Ficha de empleado vinculada a esta cuenta en la empresa activa, si la hay.
     pub employee_id: Option<Uuid>,
+    /// Tipo de la empresa activa (decide, p. ej., qué ve el rol empleado).
+    pub business_type: Option<BusinessType>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -143,6 +146,7 @@ struct SessionRow {
     tenant_id: Option<Uuid>,
     role: Option<Role>,
     employee_id: Option<Uuid>,
+    business_type: Option<BusinessType>,
     needs_touch: bool,
 }
 
@@ -162,11 +166,12 @@ impl FromRequestParts<AppState> for AuthSession {
 
         let row = sqlx::query_as::<_, SessionRow>(
             "SELECT s.id, s.user_id, u.is_superadmin, s.tenant_id, m.role, e.id AS employee_id,
-                    s.last_seen_at < now() - make_interval(mins => $2) AS needs_touch
+                    t.business_type, s.last_seen_at < now() - make_interval(mins => $2) AS needs_touch
              FROM sessions s
              JOIN users u ON u.id = s.user_id
              LEFT JOIN memberships m ON m.tenant_id = s.tenant_id AND m.user_id = s.user_id
              LEFT JOIN employees e ON e.tenant_id = s.tenant_id AND e.user_id = s.user_id
+             LEFT JOIN tenants t ON t.id = s.tenant_id
              WHERE s.token_hash = $1
                AND s.revoked_at IS NULL
                AND s.idle_expires_at > now()
@@ -197,6 +202,7 @@ impl FromRequestParts<AppState> for AuthSession {
             is_superadmin: row.is_superadmin,
             tenant: row.tenant_id.zip(row.role),
             employee_id: row.employee_id.filter(|_| row.role.is_some()),
+            business_type: row.business_type.filter(|_| row.role.is_some()),
         };
         parts.extensions.insert(session.clone());
         Ok(session)
