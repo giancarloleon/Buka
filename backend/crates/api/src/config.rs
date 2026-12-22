@@ -45,6 +45,21 @@ pub struct Config {
     pub smtp: SmtpConfig,
     /// Clave AES-256 con la que se cifran los secretos de la verificación en dos pasos.
     pub totp_key: SecretKey,
+    pub billing: BillingConfig,
+}
+
+/// Planes de ReservaPro (F6.2). Sin pasarela: el pago se hace a mano y el operador
+/// activa el plan con `api billing activate`.
+#[derive(Clone, Debug)]
+pub struct BillingConfig {
+    /// Días de prueba de Pro al registrarse (0 = sin prueba).
+    pub trial_days: u32,
+    /// Precio mensual de Pro en la unidad mínima de `currency` (céntimos).
+    pub pro_price_cents: i64,
+    /// Moneda en que ReservaPro cobra a los negocios (ISO 4217).
+    pub currency: String,
+    /// Cómo pagar (Yape, transferencia…); se muestra en «Plan y facturación».
+    pub payment_instructions: Option<String>,
 }
 
 /// Clave de 32 bytes. Su `Debug` no la muestra.
@@ -107,6 +122,7 @@ impl std::fmt::Debug for Config {
             .field("trust_proxy_headers", &self.trust_proxy_headers)
             .field("smtp", &self.smtp)
             .field("totp_key", &self.totp_key)
+            .field("billing", &self.billing)
             .finish()
     }
 }
@@ -225,6 +241,34 @@ impl Config {
             None => SecretKey(DEV_TOTP_KEY),
         };
 
+        let billing = BillingConfig {
+            trial_days: parse_or("TRIAL_DAYS", &get, 14)?,
+            pro_price_cents: parse_or("PRO_PRICE_CENTS", &get, 4900)?,
+            currency: get("BILLING_CURRENCY").unwrap_or_else(|| "PEN".into()),
+            payment_instructions: get("BILLING_PAYMENT_INSTRUCTIONS")
+                .map(|s| s.trim().replace("\\n", "\n"))
+                .filter(|s| !s.is_empty()),
+        };
+        if billing.trial_days > 90 {
+            return Err(ConfigError::Invalid {
+                name: "TRIAL_DAYS",
+                reason: "debe estar entre 0 y 90".into(),
+            });
+        }
+        if billing.pro_price_cents < 0 {
+            return Err(ConfigError::Invalid {
+                name: "PRO_PRICE_CENTS",
+                reason: "no puede ser negativo".into(),
+            });
+        }
+        if billing.currency.len() != 3 || !billing.currency.bytes().all(|b| b.is_ascii_uppercase())
+        {
+            return Err(ConfigError::Invalid {
+                name: "BILLING_CURRENCY",
+                reason: "debe ser un código ISO 4217 en mayúsculas (p. ej. PEN)".into(),
+            });
+        }
+
         Ok(Self {
             environment,
             bind_addr,
@@ -238,6 +282,7 @@ impl Config {
             trust_proxy_headers,
             smtp,
             totp_key,
+            billing,
         })
     }
 }
@@ -341,6 +386,34 @@ mod tests {
                 .unwrap();
         assert_eq!(&cfg.totp_key.0, b"0123456789abcdef0123456789abcdef");
         assert!(!format!("{cfg:?}").contains(key));
+    }
+
+    #[test]
+    fn billing_defaults_and_validation() {
+        let cfg = Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x")])).unwrap();
+        assert_eq!(cfg.billing.trial_days, 14);
+        assert_eq!(cfg.billing.pro_price_cents, 4900);
+        assert_eq!(cfg.billing.currency, "PEN");
+        assert!(cfg.billing.payment_instructions.is_none());
+
+        let cfg = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://x"),
+            ("BILLING_PAYMENT_INSTRUCTIONS", "Yape: 999 999 999\\nTitular: Ana"),
+        ]))
+        .unwrap();
+        assert_eq!(
+            cfg.billing.payment_instructions.as_deref(),
+            Some("Yape: 999 999 999\nTitular: Ana")
+        );
+
+        for (name, value) in
+            [("TRIAL_DAYS", "91"), ("PRO_PRICE_CENTS", "-1"), ("BILLING_CURRENCY", "soles")]
+        {
+            let err =
+                Config::from_lookup(lookup(&[("DATABASE_URL", "postgres://x"), (name, value)]))
+                    .unwrap_err();
+            assert!(matches!(err, ConfigError::Invalid { name: n, .. } if n == name), "{name}");
+        }
     }
 
     #[test]

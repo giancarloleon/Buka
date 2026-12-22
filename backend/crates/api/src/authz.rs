@@ -45,6 +45,8 @@ pub enum Permission {
     ReportsRead,
     /// Invitar y retirar miembros del equipo.
     MembersManage,
+    /// Ver el plan, la prueba y el uso frente a los límites (incluye el precio).
+    BillingRead,
 }
 
 impl Role {
@@ -53,7 +55,7 @@ impl Role {
         use Permission::*;
         match permission {
             TenantRead | CatalogRead | BookingsRead | BookingsWrite => true,
-            TenantUpdate | CatalogWrite | ReportsRead | MembersManage => {
+            TenantUpdate | CatalogWrite | ReportsRead | MembersManage | BillingRead => {
                 matches!(self, Role::Owner | Role::Admin)
             }
         }
@@ -165,6 +167,7 @@ mod tests {
             Permission::CatalogWrite,
             Permission::ReportsRead,
             Permission::MembersManage,
+            Permission::BillingRead,
         ] {
             assert!(Role::Owner.can(write));
             assert!(Role::Admin.can(write));

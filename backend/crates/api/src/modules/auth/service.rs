@@ -1,5 +1,6 @@
 //! Casos de uso de autenticación. Sin conocimiento de HTTP ni de cookies.
 
+use chrono::Utc;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -14,6 +15,7 @@ use crate::{
     authz::Role,
     error::{AppError, AppResult, is_unique_violation},
     mail::{Email, Mailer},
+    modules::billing,
 };
 
 const RESET_TOKEN_TTL_MINUTES: i32 = 30;
@@ -33,6 +35,7 @@ pub async fn register(
     public_url: &str,
     req: RegisterRequest,
     device: &str,
+    trial_days: u32,
 ) -> AppResult<NewSession> {
     let email = normalize_email(&req.email);
     let slug = req.business_slug.trim().to_lowercase();
@@ -77,6 +80,7 @@ pub async fn register(
     })?;
 
     repo::insert_main_branch(&mut tx, tenant_id).await?;
+    billing::service::start_trial(&mut tx, tenant_id, trial_days, Utc::now()).await?;
     repo::insert_membership(&mut tx, tenant_id, user_id, Role::Owner).await?;
     let token = session::create(&mut tx, user_id, Some(tenant_id), device).await?;
     let verify_token = issue_verification(&mut tx, user_id).await?;

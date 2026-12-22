@@ -40,6 +40,10 @@ pub enum AppError {
     Conflict { message: String, field: Option<&'static str> },
     #[error("error de validación")]
     Validation(Vec<FieldError>),
+    /// La acción supera un límite del plan de la empresa (402). El mensaje
+    /// explica el límite; el frontend enlaza a «Plan y facturación».
+    #[error("{0}")]
+    PlanLimit(String),
     #[error("servicio no disponible")]
     ServiceUnavailable,
     #[error(transparent)]
@@ -82,6 +86,7 @@ impl AppError {
             Self::NotFound => (StatusCode::NOT_FOUND, "not_found"),
             Self::Conflict { .. } => (StatusCode::CONFLICT, "conflict"),
             Self::Validation(_) => (StatusCode::UNPROCESSABLE_ENTITY, "validation_error"),
+            Self::PlanLimit(_) => (StatusCode::PAYMENT_REQUIRED, "plan_limit"),
             Self::ServiceUnavailable => (StatusCode::SERVICE_UNAVAILABLE, "service_unavailable"),
             Self::Database(sqlx::Error::RowNotFound) => (StatusCode::NOT_FOUND, "not_found"),
             Self::Database(_) | Self::Internal(_) => {
@@ -100,7 +105,7 @@ impl IntoResponse for AppError {
         };
 
         let (message, fields) = match self {
-            Self::BadRequest(m) => (m, None),
+            Self::BadRequest(m) | Self::PlanLimit(m) => (m, None),
             Self::Conflict { message, field } => {
                 let fields =
                     field.map(|f| vec![FieldError { field: f.into(), message: message.clone() }]);
@@ -223,6 +228,14 @@ mod tests {
         let res = AppError::TooManyRequests { retry_after_secs: 7 }.into_response();
         assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
         assert_eq!(res.headers()[header::RETRY_AFTER], "7");
+    }
+
+    #[tokio::test]
+    async fn plan_limit_maps_to_402() {
+        let (status, body) = body_json(AppError::PlanLimit("límite".into())).await;
+        assert_eq!(status, StatusCode::PAYMENT_REQUIRED);
+        assert_eq!(body["error"]["code"], "plan_limit");
+        assert_eq!(body["error"]["message"], "límite");
     }
 
     #[tokio::test]

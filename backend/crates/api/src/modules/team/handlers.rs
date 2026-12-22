@@ -25,6 +25,7 @@ use crate::{
             password, repo as auth_repo, service as auth_service,
             session::{self, hash_token, new_token},
         },
+        billing,
         employees::{handlers::ensure_owned, repo::OwnedTable},
     },
     state::AppState,
@@ -128,6 +129,7 @@ pub async fn create_invitation(
     }
     let email = normalize_email(&req.email);
     let mut tx = ctx.begin(&s.db).await?;
+    billing::service::ensure_team_accounts(&mut tx, ctx.tenant_id).await?;
 
     if repo::is_member_email(&mut tx, ctx.tenant_id, &email).await? {
         return Err(AppError::Conflict {
@@ -244,6 +246,17 @@ pub async fn accept(
     let invitation = repo::valid_by_token(&mut tx, &hash_token(&req.token))
         .await?
         .ok_or_else(invalid_invitation)?;
+    // Invitación enviada durante la prueba y aceptada cuando la empresa ya es Free.
+    if !billing::service::effective_plan(&mut tx, invitation.tenant_id)
+        .await?
+        .limits()
+        .team_accounts
+    {
+        return Err(AppError::Conflict {
+            message: "Este negocio no puede añadir cuentas de equipo con su plan actual".into(),
+            field: None,
+        });
+    }
 
     let user_id = match auth_repo::find_credentials(&mut tx, &invitation.email).await? {
         // Cuenta existente: debe demostrar que es suya.

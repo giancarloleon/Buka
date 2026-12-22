@@ -54,6 +54,7 @@ const REQUEST_ID_HEADER: HeaderName = HeaderName::from_static("x-request-id");
         auth::handlers::confirm_email_change,
         modules::tenants::handlers::get_current,
         modules::tenants::handlers::update_current,
+        modules::billing::handlers::get,
         modules::branches::handlers::list,
         modules::branches::handlers::create,
         modules::branches::handlers::get,
@@ -122,6 +123,7 @@ pub fn build(state: AppState) -> Router {
     let api_v1 = Router::new()
         .merge(auth::router(state.config.trust_proxy_headers))
         .merge(modules::tenants::router())
+        .merge(modules::billing::router())
         .merge(modules::branches::router())
         .merge(modules::services::router())
         .merge(modules::employees::router())

@@ -1,8 +1,8 @@
 use std::{net::SocketAddr, sync::Arc};
 
 use api::{
-    app, config::Config, db, healthcheck, mail::Mailer, modules::notifications, state::AppState,
-    telemetry,
+    app, config::Config, db, healthcheck, mail::Mailer, modules::billing, modules::notifications,
+    state::AppState, telemetry,
 };
 use tokio::net::TcpListener;
 
@@ -13,6 +13,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if std::env::args().nth(1).as_deref() == Some("healthcheck") {
         let addr = healthcheck::local_addr(std::env::var("APP_PORT").ok().as_deref())?;
         return healthcheck::probe(addr).await.map_err(|e| format!("healthcheck: {e}").into());
+    }
+    // `api billing …`: el operador consulta o cambia el plan de una empresa (ver `billing/cli.rs`).
+    if std::env::args().nth(1).as_deref() == Some("billing") {
+        return run_billing().await;
     }
 
     // `.env` es opcional: en producción las variables vienen del entorno.
@@ -52,6 +56,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     tracing::info!("apagado ordenado completado");
+    Ok(())
+}
+
+async fn run_billing() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let args: Vec<String> = std::env::args().skip(2).collect();
+    let command = billing::cli::parse(&args)?;
+    let _ = dotenvy::dotenv();
+    let config = Config::from_env()?;
+    let pool = db::connect(&config)
+        .await
+        .map_err(|e| format!("no se pudo conectar a PostgreSQL ({e})"))?;
+    let output = billing::cli::run(&pool, command, chrono::Utc::now()).await?;
+    print!("{output}");
     Ok(())
 }
 

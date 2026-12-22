@@ -23,6 +23,7 @@ use crate::{
             domain::{Unavailable, available_starts, check_start},
             service::{DayContext, load_day},
         },
+        billing::{self, service::BookingOrigin},
         customers::repo as customers_repo,
         employees::{handlers::ensure_owned, repo::OwnedTable},
         notifications::{self, Actor},
@@ -154,6 +155,13 @@ pub async fn create_booking(
     tenant_id: Uuid,
     input: NewBookingInput<'_>,
 ) -> AppResult<Uuid> {
+    // Límite mensual del plan. Bloquea hasta el final de la transacción las demás
+    // altas de la empresa, para que dos reservas simultáneas no lo superen.
+    let origin = match input.channel {
+        Channel::Staff { .. } => BookingOrigin::Staff,
+        Channel::Public { .. } => BookingOrigin::Public,
+    };
+    billing::service::ensure_can_book(conn, tenant_id, origin).await?;
     let customer_id = match input.customer {
         CustomerRef::Existing(id) => {
             ensure_owned(conn, tenant_id, OwnedTable::Customers, &mut vec![id], "customer_id")

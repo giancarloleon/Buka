@@ -69,6 +69,7 @@ pub async fn register(
         &state.config.app_public_url,
         req,
         &device_of(&headers),
+        state.config.billing.trial_days,
     )
     .await?;
     let (jar, me) = start_session(&state, jar, new).await?;

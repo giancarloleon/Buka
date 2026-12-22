@@ -2,6 +2,7 @@
 
 pub mod auth;
 pub mod availability;
+pub mod billing;
 pub mod bookings;
 pub mod branches;
 pub mod customers;

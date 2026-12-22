@@ -111,6 +111,11 @@ pub async fn due_reminders(pool: &PgPool, limit: i64) -> sqlx::Result<Vec<(Uuid,
         "SELECT b.tenant_id, b.id FROM bookings b
          JOIN tenants t ON t.id = b.tenant_id
          WHERE t.reminders_enabled
+           -- Los recordatorios son de Pro (`billing::domain::Plan::limits`): un Pro
+           -- vigente es `plan = 'pro'` sin fin o con el fin aún por llegar.
+           AND EXISTS (SELECT 1 FROM subscriptions s
+                       WHERE s.tenant_id = t.id AND s.plan = 'pro'
+                         AND (s.pro_until IS NULL OR s.pro_until > now()))
            AND b.status IN ('pending', 'confirmed')
            AND b.starts_at > now()
            AND b.starts_at <= now() + make_interval(hours => t.reminder_hours_before)

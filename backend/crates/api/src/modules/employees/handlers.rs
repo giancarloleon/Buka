@@ -13,7 +13,10 @@ use crate::{
     authz::{Permission, TenantCtx},
     error::{AppError, AppResult, FieldError},
     extract::{IdPath, ValidatedJson},
-    modules::branches::repo::{self as branches_repo, WeeklyOwner},
+    modules::{
+        billing,
+        branches::repo::{self as branches_repo, WeeklyOwner},
+    },
     state::AppState,
 };
 
@@ -79,6 +82,9 @@ pub async fn create(
     let mut service_ids = std::mem::take(&mut req.service_ids);
     ensure_owned(&mut tx, ctx.tenant_id, OwnedTable::Services, &mut service_ids, "service_ids")
         .await?;
+    if req.is_active {
+        billing::service::ensure_can_activate_employee(&mut tx, ctx.tenant_id).await?;
+    }
 
     let id = repo::insert(&mut tx, ctx.tenant_id, &req).await?;
     repo::replace_services_of_employee(&mut tx, ctx.tenant_id, id, &service_ids).await?;
@@ -120,6 +126,13 @@ pub async fn update(
             "branch_id",
         )
         .await?;
+    }
+    // Reactivar a un empleado cuenta para el límite del plan, igual que darlo de alta.
+    if req.is_active == Some(true) {
+        let current = repo::find(&mut tx, ctx.tenant_id, id).await?.ok_or(AppError::NotFound)?;
+        if !current.is_active {
+            billing::service::ensure_can_activate_employee(&mut tx, ctx.tenant_id).await?;
+        }
     }
     if !repo::update(&mut tx, ctx.tenant_id, id, &req).await? {
         return Err(AppError::NotFound);
