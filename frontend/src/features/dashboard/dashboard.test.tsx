@@ -208,11 +208,30 @@ describe('ocupación (Pro)', () => {
       { channel: 'recurring', bookings: 4, cancelled: 0, completed: 3, no_show: 1, revenue_cents: 32000 },
     ],
   }
+  const comparison = {
+    currency: 'PEN',
+    current: { from_date: today, to_date: today, totals: summary.totals, occupancy: occupancy.totals },
+    previous: {
+      from_date: today,
+      to_date: today,
+      totals: {
+        ...summary.totals,
+        bookings: 5,
+        cancelled: 1,
+        completed: 2,
+        no_show: 0,
+        revenue_completed_cents: 5000,
+      },
+      occupancy: { open_minutes: 360, booked_minutes: 90 },
+    },
+  }
   const pro = () => ({
     ...base('owner'),
     'GET /api/v1/billing': billing(true),
     'GET /api/v1/analytics/occupancy': { status: 200, body: occupancy },
     'GET /api/v1/analytics/customers': { status: 200, body: customersReport },
+    'GET /api/v1/analytics/comparison': { status: 200, body: comparison },
+    'GET /api/v1/analytics/bookings.csv': { status: 200, body: { csv: true } },
   })
 
   it('muestra el porcentaje, cada recurso y el mapa por día y hora', async () => {
@@ -247,6 +266,60 @@ describe('ocupación (Pro)', () => {
     expect(within(channels).getByText(/^0 % canceladas · 160,00/)).toBeInTheDocument()
   })
 
+  it('compara cada indicador con el periodo anterior', async () => {
+    const calls = mockApi(pro())
+    renderApp('/app')
+    const tile = async (label: string) =>
+      (await screen.findByText(label, { selector: 'dt' })).parentElement as HTMLElement
+    // Reservas: 9 frente a 4 (sin canceladas).
+    expect(await within(await tile('Reservas')).findByText('+125 % que la semana pasada')).toBeInTheDocument()
+    expect(
+      within(await tile('Ingresos realizados')).getByText('+50 % que la semana pasada'),
+    ).toBeInTheDocument()
+    expect(within(await tile('Cancelaciones')).getByText('−10 pts que la semana pasada')).toBeInTheDocument()
+    expect(
+      within(await tile('No se presentaron')).getByText('+25 pts que la semana pasada'),
+    ).toBeInTheDocument()
+    expect(within(await tile('Clientes nuevos')).getByText('Igual que la semana pasada')).toBeInTheDocument()
+    // La ocupación también: 50 % frente a 25 %.
+    expect(
+      screen.getByText('+25 pts que la semana pasada', { selector: 'section p, div p' }),
+    ).toBeInTheDocument()
+    const monday = startOfWeek(today)
+    const q = calls.find((c) => c.path === '/api/v1/analytics/comparison')?.query
+    expect(q).toBe(
+      `from_date=${monday}&to_date=${addDays(monday, 6)}` +
+        `&previous_from=${addDays(monday, -7)}&previous_to=${addDays(monday, -1)}`,
+    )
+  })
+
+  it('exporta las reservas del periodo en CSV', async () => {
+    const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:csv')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const calls = mockApi(pro())
+    renderApp('/app')
+    await userEvent.click(await screen.findByRole('button', { name: 'Exportar CSV' }))
+    await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+    expect(created).toHaveBeenCalledTimes(1)
+    const monday = startOfWeek(today)
+    const q = calls.find((c) => c.path === '/api/v1/analytics/bookings.csv')?.query
+    expect(q).toBe(`from_date=${monday}&to_date=${addDays(monday, 6)}`)
+  })
+
+  it('avisa si no se puede exportar', async () => {
+    mockApi({
+      ...pro(),
+      'GET /api/v1/analytics/bookings.csv': {
+        status: 402,
+        body: { error: { code: 'plan_limit', message: 'El plan Free no incluye la analítica avanzada.' } },
+      },
+    })
+    renderApp('/app')
+    await userEvent.click(await screen.findByRole('button', { name: 'Exportar CSV' }))
+    expect(await screen.findByText('No se pudo exportar el CSV. Inténtalo de nuevo.')).toBeInTheDocument()
+  })
+
   it('en Free invita a pasar a Pro y no pide la ocupación', async () => {
     const calls = mockApi({ ...base('owner'), 'GET /api/v1/billing': billing(false) })
     renderApp('/app')
@@ -255,6 +328,8 @@ describe('ocupación (Pro)', () => {
       expect(link).toHaveAttribute('href', '/app/billing')
     }
     expect(screen.getByText('Clientes y canales')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Exportar CSV' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/que la semana pasada/)).not.toBeInTheDocument()
     expect(calls.some((c) => c.path.startsWith('/api/v1/analytics/'))).toBe(false)
   })
 })

@@ -41,3 +41,26 @@ export function periodRange(id: PeriodId, today: string): { from: string; to: st
       return { from: addDays(today, -29), to: today }
   }
 }
+
+/**
+ * Periodo con el que se compara (F8.3) y cómo nombrarlo: la semana anterior a la
+ * elegida, el mes anterior completo o los 30 días previos.
+ */
+export function previousRange(id: PeriodId, today: string): { from: string; to: string; label: string } {
+  const current = periodRange(id, today)
+  switch (id) {
+    case 'this_week':
+    case 'last_week':
+      return {
+        from: addDays(current.from, -7),
+        to: addDays(current.to, -7),
+        label: id === 'this_week' ? 'la semana pasada' : 'la semana anterior',
+      }
+    case 'this_month': {
+      const to = addDays(current.from, -1)
+      return { from: `${to.slice(0, 7)}-01`, to, label: 'el mes pasado' }
+    }
+    case 'last_30':
+      return { from: addDays(current.from, -30), to: addDays(current.from, -1), label: 'los 30 días previos' }
+  }
+}

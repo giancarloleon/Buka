@@ -2,7 +2,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useVocabulary } from '@/features/auth/api'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { useBilling } from '@/features/billing/api'
-import { type Occupancy, occupancyPercent, useOccupancy } from './api'
+import {
+  changeText,
+  type Occupancy,
+  occupancyPercent,
+  pointsChange,
+  useComparison,
+  useOccupancy,
+} from './api'
 import { OccupancyHeatmap } from './OccupancyHeatmap'
 import { ProOnlyCard } from './ProOnlyCard'
 
@@ -15,10 +22,23 @@ function hoursText(minutes: number): string {
  * Ocupación del periodo (F8.1, plan Pro): qué parte del horario abierto se
  * reservó, por recurso y por día y hora. En Free, una invitación a pasar a Pro.
  */
-export function OccupancySection({ range }: { range: { from: string; to: string } }) {
+type Range = { from: string; to: string }
+
+export function OccupancySection({ range, previous }: { range: Range; previous: Range & { label: string } }) {
   const { data: billing } = useBilling()
   const allowed = billing?.limits.analytics === true
   const { data, isPending, isError } = useOccupancy(range, allowed)
+  const { data: cmp } = useComparison(range, previous, allowed)
+  const vs = cmp
+    ? changeText(
+        pointsChange(
+          [cmp.current.occupancy.booked_minutes, cmp.current.occupancy.open_minutes],
+          [cmp.previous.occupancy.booked_minutes, cmp.previous.occupancy.open_minutes],
+        ),
+        'pts',
+        previous.label,
+      )
+    : undefined
 
   if (!billing) return null
   if (!allowed) {
@@ -43,14 +63,14 @@ export function OccupancySection({ range }: { range: { from: string; to: string 
         {isPending || !data ? (
           <p className="text-sm text-muted-foreground">Cargando ocupación…</p>
         ) : (
-          <OccupancyBody data={data} />
+          <OccupancyBody data={data} vs={vs} />
         )}
       </CardContent>
     </Card>
   )
 }
 
-function OccupancyBody({ data }: { data: Occupancy }) {
+function OccupancyBody({ data, vs }: { data: Occupancy; vs: string | undefined }) {
   const v = useVocabulary()
   const { open_minutes: open, booked_minutes: booked } = data.totals
   return (
@@ -61,6 +81,7 @@ function OccupancyBody({ data }: { data: Occupancy }) {
           <p className="text-xs text-muted-foreground">
             {hoursText(booked)} reservadas de {hoursText(open)} abiertas
           </p>
+          {vs && <p className="text-xs text-muted-foreground">{vs}</p>}
         </div>
         <section aria-label={v.occupancyByResource} className="grid gap-3">
           <h3 className="text-sm font-semibold">{v.occupancyByResource}</h3>

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
-import { apiRequest } from '@/shared/api/client'
+import { apiDownload, apiRequest } from '@/shared/api/client'
 
 const breakdownSchema = z.object({
   id: z.string(),
@@ -114,4 +114,62 @@ export function useCustomersReport(range: { from: string; to: string }, enabled:
       ),
     enabled,
   })
+}
+
+const periodStatsSchema = z.object({
+  from_date: z.string(),
+  to_date: z.string(),
+  totals: summarySchema.shape.totals,
+  occupancy: z.object(minutes),
+})
+
+export const comparisonSchema = z.object({
+  currency: z.string(),
+  current: periodStatsSchema,
+  previous: periodStatsSchema,
+})
+export type Comparison = z.infer<typeof comparisonSchema>
+
+type Range = { from: string; to: string }
+
+/** Totales y ocupación del periodo y del de referencia (plan Pro). */
+export function useComparison(range: Range, previous: Range, enabled: boolean) {
+  return useQuery({
+    queryKey: ['analytics', 'comparison', range, previous],
+    queryFn: () =>
+      apiRequest(
+        `/api/v1/analytics/comparison?from_date=${range.from}&to_date=${range.to}` +
+          `&previous_from=${previous.from}&previous_to=${previous.to}`,
+        comparisonSchema,
+      ),
+    enabled,
+  })
+}
+
+/** Descarga las reservas del periodo en CSV (plan Pro). */
+export function downloadBookingsCsv(range: Range): Promise<void> {
+  return apiDownload(
+    `/api/v1/analytics/bookings.csv?from_date=${range.from}&to_date=${range.to}`,
+    `reservas-${range.from}-${range.to}.csv`,
+  )
+}
+
+/** Cambio relativo en % (redondeado), o `null` si no hay base con la que comparar. */
+export function relativeChange(current: number, previous: number): number | null {
+  return previous === 0 ? null : Math.round(((current - previous) / previous) * 100)
+}
+
+/** Diferencia en puntos entre dos proporciones `[parte, total]`, o `null` sin datos en alguna. */
+export function pointsChange(current: [number, number], previous: [number, number]): number | null {
+  const [cp, ct] = current
+  const [pp, pt] = previous
+  if (ct === 0 || pt === 0) return null
+  return Math.round((cp / ct) * 100) - Math.round((pp / pt) * 100)
+}
+
+/** «+12 % que la semana pasada», «Igual que el mes pasado», o `undefined` si no hay con qué comparar. */
+export function changeText(change: number | null, unit: '%' | 'pts', label: string): string | undefined {
+  if (change === null) return undefined
+  if (change === 0) return `Igual que ${label}`
+  return `${change > 0 ? '+' : '−'}${Math.abs(change)} ${unit} que ${label}`
 }

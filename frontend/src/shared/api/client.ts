@@ -119,18 +119,46 @@ async function rawRequest<T>(
   // 204 No Content: no hay cuerpo que leer.
   const payload: unknown = response.status === 204 ? null : await response.json().catch(() => null)
 
-  if (!response.ok) {
-    const parsed = apiErrorBodySchema.safeParse(payload)
-    if (parsed.success) {
-      const { code, message, fields } = parsed.data.error
-      throw new ApiError(response.status, code, message, fields)
-    }
-    throw new ApiError(response.status, 'unknown_error', `Error inesperado (${response.status})`)
-  }
+  if (!response.ok) throw toApiError(response.status, payload)
 
   const parsed = schema.safeParse(payload)
   if (!parsed.success) {
     throw new ApiError(response.status, 'invalid_response', 'Respuesta del servidor no válida')
   }
   return parsed.data
+}
+
+/** Error del backend (`{ error: { code, message, fields } }`) como `ApiError`. */
+function toApiError(status: number, payload: unknown): ApiError {
+  const parsed = apiErrorBodySchema.safeParse(payload)
+  if (parsed.success) {
+    const { code, message, fields } = parsed.data.error
+    return new ApiError(status, code, message, fields)
+  }
+  return new ApiError(status, 'unknown_error', `Error inesperado (${status})`)
+}
+
+/**
+ * Descarga un archivo (p. ej. un CSV) con la sesión de la cookie y lo guarda con el
+ * nombre que indica el servidor (`Content-Disposition`) o `fallbackName`. Solo GET.
+ */
+export async function apiDownload(path: string, fallbackName: string): Promise<void> {
+  let response: Response
+  try {
+    response = await fetch(`${baseUrl}${path}`, { credentials: 'include' })
+  } catch {
+    throw new ApiError(0, 'network_error', 'No se pudo conectar con el servidor')
+  }
+  if (!response.ok) throw toApiError(response.status, await response.json().catch(() => null))
+
+  const disposition = response.headers.get('Content-Disposition') ?? ''
+  const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  document.body.append(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
 }
