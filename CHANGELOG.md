@@ -4,6 +4,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F8.1 Ocupación (plan Pro)
+- Nueva sección **Ocupación** en el inicio del panel, para el periodo elegido: porcentaje del horario abierto que
+  está reservado («90 h reservadas de 1395 h abiertas»), una barra por empleado o cancha y un **mapa de calor**
+  por día de la semana y hora, con el detalle de cada celda y una tabla equivalente para lectores de pantalla.
+- El horario abierto es el del motor de reservas (horario del local ∩ horario del empleado) menos los bloqueos.
+  Cuentan las reservas pendientes, confirmadas y completadas, sin la limpieza y solo dentro del horario: la
+  ocupación nunca pasa del 100 %. Los días de cambio de hora se miden en tiempo real (23 o 25 horas).
+- Solo en **Pro**: en Free la sección invita a cambiar de plan y la API responde 402 `plan_limit`. La tabla de
+  planes muestra la nueva fila «Analítica de ocupación» (`analytics` en los límites).
+- API: `GET /analytics/occupancy?from_date&to_date` (propietario y administradores).
+- 252 tests de backend y 157 de frontend.
+
 ### Added — F7.4 Reservas fijas
 - Desde la agenda → **Reservas fijas**: la misma hora cada semana, de 1 a 26 semanas, para un cliente existente
   o nuevo (p. ej. «Los Tigres, martes 20:00, Cancha 1, 8 semanas»).

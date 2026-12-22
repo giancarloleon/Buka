@@ -48,4 +48,9 @@
   día (2 por defecto en canchas), que se crean juntas en la misma cancha si está libre.
 - [x] **F7.4 Reservas fijas:** la misma hora cada semana (1–26 semanas) desde el panel, con vista previa
   de las fechas ocupadas, cancelación de la serie o de una fecha, y un solo correo al cliente.
-- [ ] **Post-MVP:** analítica, restaurantes. Los pagos de las reservas son presenciales.
+- [x] **F8.1 Ocupación (Pro):** qué parte del horario abierto (sin bloqueos) está reservada en el periodo,
+  en total, por empleado o cancha y en un mapa de calor por día de la semana y hora.
+- [ ] **F8.2 Clientes y canal (Pro):** nuevos y recurrentes, mejores clientes, no presentados y cancelaciones,
+  reservas online, desde el panel y fijas.
+- [ ] **F8.3 Comparar y exportar (Pro):** comparación con el periodo anterior y exportación a CSV.
+- [ ] **Post-MVP:** restaurantes. Los pagos de las reservas son presenciales.
