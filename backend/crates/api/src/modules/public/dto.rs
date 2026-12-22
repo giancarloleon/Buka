@@ -1,7 +1,7 @@
 //! Contrato de la página pública. Solo lo imprescindible: nada de emails o
 //! teléfonos de empleados, ni datos de otros clientes.
 
-use chrono::{DateTime, NaiveDateTime, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
@@ -45,9 +45,24 @@ pub struct PublicEmployee {
     pub display_name: String,
 }
 
+/// Tramo del horario semanal del local (para «Abierto hoy de 9:00 a 19:00»).
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct OpeningWindow {
+    /// 1 = lunes … 7 = domingo.
+    pub weekday: i16,
+    #[serde(with = "crate::serde_time")]
+    #[schema(value_type = String, example = "09:00")]
+    pub opens_at: NaiveTime,
+    #[serde(with = "crate::serde_time")]
+    #[schema(value_type = String, example = "19:00")]
+    pub closes_at: NaiveTime,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PublicProfile {
     pub business: PublicBusiness,
+    /// Horario semanal de la sucursal principal, ordenado por día y hora.
+    pub opening_hours: Vec<OpeningWindow>,
     /// Servicios activos con al menos un empleado activo.
     pub services: Vec<PublicService>,
     pub employees: Vec<PublicEmployee>,
@@ -169,4 +184,25 @@ pub struct PublicRescheduleRequest {
     pub starts_at: NaiveDateTime,
     /// Sin empleado: el primero libre.
     pub employee_id: Option<Uuid>,
+}
+
+/// Días con horas libres, para marcar en el selector los que no tienen ninguna.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct AvailableDaysQuery {
+    pub service_id: Uuid,
+    /// Primer día (local, `AAAA-MM-DD`).
+    #[param(value_type = String, example = "2027-01-04")]
+    pub from: NaiveDate,
+    /// Cuántos días mirar desde `from` (1 a 14; por defecto 14).
+    pub days: Option<u8>,
+    /// Limitar a un empleado. Si se omite, cualquiera que realice el servicio.
+    pub employee_id: Option<Uuid>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AvailableDays {
+    /// Días del rango (locales) con al menos una hora libre para clientes.
+    #[schema(value_type = Vec<String>, example = json!(["2027-01-04", "2027-01-06"]))]
+    pub available: Vec<NaiveDate>,
 }

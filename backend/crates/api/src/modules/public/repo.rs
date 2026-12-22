@@ -5,7 +5,7 @@ use chrono::Utc;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::dto::{PublicBookingView, PublicBusiness, PublicEmployee, PublicService};
+use super::dto::{OpeningWindow, PublicBookingView, PublicBusiness, PublicEmployee, PublicService};
 
 /// Empresa publicada con ese slug. Hasta que el propietario verifica su email,
 /// la página no se publica (responde igual que un slug que no existe).
@@ -34,6 +34,22 @@ pub async fn business(conn: &mut PgConnection, tenant_id: Uuid) -> sqlx::Result<
     )
     .bind(tenant_id)
     .fetch_one(conn)
+    .await
+}
+
+/// Horario semanal de la sucursal principal (la misma que da la dirección y el teléfono).
+pub async fn opening_hours(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> sqlx::Result<Vec<OpeningWindow>> {
+    sqlx::query_as(
+        "SELECT h.weekday, h.opens_at, h.closes_at FROM business_hours h
+         WHERE h.tenant_id = $1 AND h.branch_id = (
+             SELECT id FROM branches WHERE tenant_id = $1 ORDER BY created_at, id LIMIT 1)
+         ORDER BY h.weekday, h.opens_at",
+    )
+    .bind(tenant_id)
+    .fetch_all(conn)
     .await
 }
 

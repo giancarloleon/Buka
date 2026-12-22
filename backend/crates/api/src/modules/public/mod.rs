@@ -16,6 +16,7 @@ pub fn router(trust_proxy_headers: bool) -> Router<AppState> {
     let read = Router::new()
         .route("/public/{slug}", get(handlers::profile))
         .route("/public/{slug}/availability", get(handlers::availability))
+        .route("/public/{slug}/availability/days", get(handlers::available_days))
         .route("/public/{slug}/bookings/{id}", get(handlers::view_booking));
     let write = Router::new()
         .route("/public/{slug}/bookings", post(handlers::create_booking_public))

@@ -101,6 +101,7 @@ const REQUEST_ID_HEADER: HeaderName = HeaderName::from_static("x-request-id");
         modules::team::handlers::accept,
         modules::public::handlers::profile,
         modules::public::handlers::availability,
+        modules::public::handlers::available_days,
         modules::public::handlers::create_booking_public,
         modules::public::handlers::view_booking,
         modules::public::handlers::cancel_booking,

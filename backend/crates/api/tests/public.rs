@@ -137,6 +137,12 @@ async fn profile_exposes_only_public_data(pool: PgPool) {
         .collect();
     assert_eq!(names, ["Corte"]);
     assert_eq!(body["employees"], json!([{"id": s.employee, "display_name": "Luis"}]));
+    // Horario de la sucursal principal, para «Abierto hoy».
+    assert_eq!(body["opening_hours"].as_array().map(Vec::len), Some(7));
+    assert_eq!(
+        body["opening_hours"][0],
+        json!({"weekday": 1, "opens_at": "00:00", "closes_at": "23:59"})
+    );
     assert!(!body.to_string().contains("luis@example.com"), "no se expone el email del empleado");
 
     assert_eq!(visitor.get("/api/v1/public/no-existe").await.status, StatusCode::NOT_FOUND);
@@ -680,4 +686,74 @@ async fn customer_reschedule_is_validated_and_isolated(pool: PgPool) {
         .await;
     assert_eq!(res.status, StatusCode::OK);
     assert_eq!(res.body["employee_id"], s.employee.as_str());
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn available_days_mark_only_bookable_days(pool: PgPool) {
+    use chrono::Datelike;
+    let app = TestApp::new(pool);
+    let mut owner = app.client();
+    let s = setup(&mut owner, "centro").await;
+    // Cerrado el día de pasado mañana, y reservas hasta 3 días vista.
+    let closed = tomorrow() + Duration::days(1);
+    let week: Vec<Value> = (1..=7)
+        .filter(|d| *d != closed.weekday().number_from_monday())
+        .map(|d| json!({"weekday": d, "opens_at": "00:00", "closes_at": "23:59"}))
+        .collect();
+    owner
+        .send(
+            Method::PUT,
+            &format!("/api/v1/branches/{}/hours", s.branch),
+            Some(json!({ "intervals": week })),
+            true,
+        )
+        .await;
+    owner.patch("/api/v1/tenant", json!({"max_advance_days": 3})).await;
+
+    let mut visitor = app.client();
+    let url = |extra: &str| {
+        format!(
+            "/api/v1/public/centro/availability/days?service_id={}&from={}{extra}",
+            s.service,
+            tomorrow()
+        )
+    };
+    let res = visitor.get(&url("&days=7")).await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    let expected: Vec<String> =
+        [tomorrow(), tomorrow() + Duration::days(2)].iter().map(ToString::to_string).collect();
+    assert_eq!(
+        res.body["available"],
+        json!(expected),
+        "sin el día cerrado ni los de fuera de plazo"
+    );
+
+    // Con un profesional concreto también; por defecto se miran 14 días.
+    let res = visitor.get(&url(&format!("&employee_id={}", s.employee))).await;
+    assert_eq!(res.body["available"], json!(expected));
+
+    // Validación y aislamiento: rango fuera de límites o servicio de otro negocio.
+    assert_eq!(visitor.get(&url("&days=15")).await.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(visitor.get(&url("&days=0")).await.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let mut other = app.client();
+    let o = setup(&mut other, "norte").await;
+    let res = visitor
+        .get(&format!(
+            "/api/v1/public/centro/availability/days?service_id={}&from={}",
+            o.service,
+            tomorrow()
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        visitor
+            .get(&format!(
+                "/api/v1/public/no-existe/availability/days?service_id={}&from={}",
+                s.service,
+                tomorrow()
+            ))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
 }

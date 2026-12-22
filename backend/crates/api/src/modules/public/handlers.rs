@@ -12,8 +12,8 @@ use uuid::Uuid;
 
 use super::{
     dto::{
-        ManageQuery, PublicBookingCreated, PublicBookingRequest, PublicBookingView,
-        PublicCancelRequest, PublicProfile, PublicRescheduleRequest,
+        AvailableDays, AvailableDaysQuery, ManageQuery, PublicBookingCreated, PublicBookingRequest,
+        PublicBookingView, PublicCancelRequest, PublicProfile, PublicRescheduleRequest,
     },
     repo,
 };
@@ -62,6 +62,7 @@ pub async fn profile(
     let (tenant_id, mut tx) = tenant_tx(&s, &slug).await?;
     let profile = PublicProfile {
         business: repo::business(&mut tx, tenant_id).await?,
+        opening_hours: repo::opening_hours(&mut tx, tenant_id).await?,
         services: repo::services(&mut tx, tenant_id).await?,
         employees: repo::employees(&mut tx, tenant_id).await?,
     };
@@ -91,6 +92,42 @@ pub async fn availability(
     .await?;
     tx.commit().await?;
     Ok(Json(result))
+}
+
+/// Días (de los próximos 14 como mucho) con alguna hora libre para clientes.
+#[utoipa::path(get, path = "/api/v1/public/{slug}/availability/days", tag = "public", params(AvailableDaysQuery),
+    responses((status = 200, body = AvailableDays), (status = 404), (status = 422)))]
+pub async fn available_days(
+    State(s): State<AppState>,
+    Path(slug): Path<String>,
+    ApiQuery(q): ApiQuery<AvailableDaysQuery>,
+) -> AppResult<Json<AvailableDays>> {
+    let days = q.days.unwrap_or(14);
+    if !(1..=14).contains(&days) {
+        return Err(AppError::Validation(vec![crate::error::FieldError {
+            field: "days".into(),
+            message: "Entre 1 y 14 días".into(),
+        }]));
+    }
+    let (tenant_id, mut tx) = tenant_tx(&s, &slug).await?;
+    let now = Utc::now();
+    let mut available = Vec::new();
+    for offset in 0..i64::from(days) {
+        let Some(date) = q.from.checked_add_signed(chrono::Duration::days(offset)) else {
+            break;
+        };
+        let result = availability::compute(
+            &mut tx,
+            tenant_id,
+            availability::Query { service_id: q.service_id, date, employee_id: q.employee_id, now },
+        )
+        .await?;
+        if !result.slots.is_empty() {
+            available.push(date);
+        }
+    }
+    tx.commit().await?;
+    Ok(Json(AvailableDays { available }))
 }
 
 #[utoipa::path(post, path = "/api/v1/public/{slug}/bookings", tag = "public", request_body = PublicBookingRequest,
