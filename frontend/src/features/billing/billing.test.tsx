@@ -7,12 +7,14 @@ const freeLimits = {
   max_monthly_bookings: 50,
   team_accounts: false,
   reminders: false,
+  analytics: false,
 }
 const proLimits = {
   max_active_employees: null,
   max_monthly_bookings: null,
   team_accounts: true,
   reminders: true,
+  analytics: true,
 }
 
 function billing(overrides: Record<string, unknown> = {}) {

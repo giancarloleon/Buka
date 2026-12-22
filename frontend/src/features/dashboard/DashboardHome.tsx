@@ -14,6 +14,7 @@ import { formatTime, todayIn } from '@/shared/lib/datetime'
 import { formatMoney } from '@/shared/lib/money'
 import { useDashboardSummary } from './api'
 import { DailyChart } from './DailyChart'
+import { OccupancySection } from './OccupancySection'
 import { type PeriodId, periodRange, periods } from './periods'
 import { RankedBars } from './RankedBars'
 import { usePageTitle } from '@/shared/lib/use-page-title'
@@ -223,6 +224,8 @@ function Reports({ timezone }: { timezone: string }) {
               </CardContent>
             </Card>
           </div>
+
+          <OccupancySection range={range} />
         </>
       )}
     </section>

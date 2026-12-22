@@ -48,6 +48,7 @@ export type Vocabulary = {
   whatQuestion: string
   topServices: string
   byResource: string
+  occupancyByResource: string
   /** «Corte con Luis» / «Fútbol 5 en Cancha 1». */
   joiner: string
   /** Nombre del rol `employee`: en canchas es recepción. */
@@ -96,6 +97,7 @@ const salon: Vocabulary = {
   whatQuestion: '¿Qué servicio quieres?',
   topServices: 'Servicios más reservados',
   byResource: 'Reservas por empleado',
+  occupancyByResource: 'Ocupación por empleado',
   joiner: 'con',
   employeeRole: 'Empleado',
   inactive: 'Inactivo',
@@ -142,6 +144,7 @@ const courts: Vocabulary = {
   whatQuestion: '¿Qué quieres reservar?',
   topServices: 'Modalidades más reservadas',
   byResource: 'Reservas por cancha',
+  occupancyByResource: 'Ocupación por cancha',
   joiner: 'en',
   employeeRole: 'Recepción',
   inactive: 'Inactiva',

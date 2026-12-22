@@ -153,3 +153,70 @@ describe('calendario semanal', () => {
     expect(within(dialog).getByText('Ana Torres')).toBeInTheDocument()
   })
 })
+
+describe('ocupación (Pro)', () => {
+  const limits = (analytics: boolean) => ({
+    max_active_employees: analytics ? null : 1,
+    max_monthly_bookings: analytics ? null : 50,
+    team_accounts: analytics,
+    reminders: analytics,
+    analytics,
+  })
+  const billing = (analytics: boolean) => ({
+    status: 200,
+    body: {
+      plan: analytics ? 'pro' : 'free',
+      status: analytics ? 'active' : 'free',
+      pro_until: null,
+      trial_days_left: null,
+      limits: limits(analytics),
+      free_limits: limits(false),
+      pro_limits: limits(true),
+      usage: { active_employees: 1, bookings_this_month: 3 },
+      pro_price: { amount_cents: 4900, currency: 'PEN' },
+      payment_instructions: null,
+    },
+  })
+  const occupancy = {
+    timezone: 'America/Lima',
+    from_date: today,
+    to_date: today,
+    totals: { open_minutes: 360, booked_minutes: 180 },
+    by_resource: [
+      { id: 'e1', name: 'Luis', open_minutes: 240, booked_minutes: 120 },
+      { id: 'e2', name: 'Marta', open_minutes: 120, booked_minutes: 60 },
+    ],
+    heatmap: [
+      { weekday: 2, hour: 9, open_minutes: 120, booked_minutes: 120 },
+      { weekday: 2, hour: 10, open_minutes: 120, booked_minutes: 60 },
+    ],
+  }
+
+  it('muestra el porcentaje, cada recurso y el mapa por día y hora', async () => {
+    const calls = mockApi({
+      ...base('owner'),
+      'GET /api/v1/billing': billing(true),
+      'GET /api/v1/analytics/occupancy': { status: 200, body: occupancy },
+    })
+    renderApp('/app')
+    expect(await screen.findByText('3 h reservadas de 6 h abiertas')).toBeInTheDocument()
+    const resources = screen.getByRole('region', { name: 'Ocupación por empleado' })
+    expect(within(resources).getByText('Luis')).toBeInTheDocument()
+    expect(within(resources).getAllByText('50 %')).toHaveLength(2)
+    // Tabla equivalente del mapa de calor.
+    const table = screen.getByRole('table', { name: 'Ocupación por día de la semana y hora' })
+    expect(within(table).getByText('100 % (120 de 120 min)')).toBeInTheDocument()
+    await userEvent.hover(screen.getByTestId('heat-2-10'))
+    expect(screen.getByText('Martes 10:00 · 50 % ocupado (60 de 120 min)')).toBeInTheDocument()
+    const q = calls.find((c) => c.path === '/api/v1/analytics/occupancy')?.query
+    expect(q).toBe(`from_date=${startOfWeek(today)}&to_date=${addDays(startOfWeek(today), 6)}`)
+  })
+
+  it('en Free invita a pasar a Pro y no pide la ocupación', async () => {
+    const calls = mockApi({ ...base('owner'), 'GET /api/v1/billing': billing(false) })
+    renderApp('/app')
+    expect(await screen.findByText('Disponible en el plan Pro.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ver planes' })).toHaveAttribute('href', '/app/billing')
+    expect(calls.some((c) => c.path === '/api/v1/analytics/occupancy')).toBe(false)
+  })
+})

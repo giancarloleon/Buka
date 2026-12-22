@@ -7,6 +7,7 @@ const limitsSchema = z.object({
   max_monthly_bookings: z.number().nullable(),
   team_accounts: z.boolean(),
   reminders: z.boolean(),
+  analytics: z.boolean(),
 })
 export type Limits = z.infer<typeof limitsSchema>
 

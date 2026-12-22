@@ -156,6 +156,7 @@ const features = (v: Vocabulary): { label: string; value: (l: Limits) => string 
   },
   { label: 'Cuentas para tu equipo', value: (l) => l.team_accounts },
   { label: 'Recordatorios por email', value: (l) => l.reminders },
+  { label: 'Analítica de ocupación', value: (l) => l.analytics },
 ]
 
 function Cell({ value }: { value: string | boolean }) {
