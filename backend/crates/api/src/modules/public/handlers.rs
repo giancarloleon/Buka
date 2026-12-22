@@ -219,6 +219,8 @@ pub async fn create_booking_public(
                 starts_at: start,
                 notes: req.notes.as_deref(),
                 channel: Channel::Public { now },
+                series_id: None,
+                quiet: false,
             },
         )
         .await?;

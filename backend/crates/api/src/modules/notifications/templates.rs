@@ -3,7 +3,7 @@
 use chrono::{DateTime, Utc};
 
 use super::{Kind, repo::BookingInfo};
-use crate::modules::bookings::domain::BookingStatus;
+use crate::modules::{bookings::domain::BookingStatus, tenants::domain::BusinessType};
 
 /// Fecha y hora de la cita en la zona del local, p. ej. "05/01/2027 a las 10:00".
 pub fn local_time(starts_at: DateTime<Utc>, timezone: &str) -> String {
@@ -17,6 +17,56 @@ pub fn local_time(starts_at: DateTime<Utc>, timezone: &str) -> String {
 fn what(b: &BookingInfo) -> String {
     let joiner = if b.business_type.uses_courts() { "en" } else { "con" };
     format!("{} {joiner} {}", b.service_name, b.employee_name)
+}
+
+/// Reserva fija: fechas y datos comunes, leídos al enviar el correo.
+#[derive(Debug)]
+pub struct SeriesInfo {
+    pub business_name: String,
+    pub business_type: BusinessType,
+    pub customer_name: String,
+    pub service_name: String,
+    pub employee_name: String,
+    pub timezone: String,
+    pub dates: Vec<DateTime<Utc>>,
+}
+
+/// Correo único al cliente de una reserva fija creada o cancelada.
+pub fn series(kind: Kind, s: &SeriesInfo) -> Message {
+    let joiner = if s.business_type.uses_courts() { "en" } else { "con" };
+    let what = format!("{} {joiner} {}", s.service_name, s.employee_name);
+    let list = s
+        .dates
+        .iter()
+        .map(|d| format!("- {}", local_time(*d, &s.timezone)))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let n = s.dates.len();
+    let (subject, intro) = if kind == Kind::BookingSeriesCancelled {
+        (
+            format!("Reserva fija cancelada en {}", s.business_name),
+            format!("El negocio ha cancelado tu reserva fija. Estas {n} fechas quedan anuladas:"),
+        )
+    } else {
+        (
+            format!("Tu reserva fija en {}: {n} fechas", s.business_name),
+            format!("El negocio te ha reservado {what} estas {n} fechas:"),
+        )
+    };
+    let footer = if kind == Kind::BookingSeriesCancelled {
+        ""
+    } else {
+        "\n\nEl pago se hace en el local. Antes de cada cita te llegará un recordatorio con un \
+         enlace para cancelarla si ese día no puedes ir."
+    };
+    Message {
+        subject,
+        text: format!(
+            "Hola {name},\n\n{intro}\n{list}{footer}\n\n{business}",
+            name = s.customer_name,
+            business = s.business_name
+        ),
+    }
 }
 
 pub struct Message {
@@ -64,7 +114,9 @@ pub fn customer(kind: Kind, b: &BookingInfo, manage_url: Option<&str>) -> Messag
         | Kind::TeamBookingCancelled
         | Kind::TeamBookingRescheduled
         | Kind::PlanEnding
-        | Kind::PlanEnded => (b.business_name.clone(), "Aviso de reserva."),
+        | Kind::PlanEnded
+        | Kind::BookingSeriesCreated
+        | Kind::BookingSeriesCancelled => (b.business_name.clone(), "Aviso de reserva."),
     };
     let link = match manage_url {
         Some(url) => format!("\n\nPara ver, cambiar o cancelar tu reserva:\n{url}"),
@@ -130,8 +182,6 @@ pub fn team(kind: Kind, b: &BookingInfo, agenda_url: &str) -> Message {
 mod tests {
     use chrono::TimeZone;
 
-    use crate::modules::tenants::domain::BusinessType;
-
     use super::*;
 
     fn info(status: BookingStatus) -> BookingInfo {
@@ -187,6 +237,33 @@ mod tests {
         };
         assert!(customer(Kind::BookingCreated, &court, None).text.contains("Fútbol 5 en Cancha 1"));
         assert!(team(Kind::TeamBookingCreated, &court, "u").text.contains("Fútbol 5 en Cancha 1"));
+    }
+
+    #[test]
+    fn series_emails_list_every_date() {
+        let s = SeriesInfo {
+            business_name: "Canchas El Golazo".into(),
+            business_type: BusinessType::SportsCourt,
+            customer_name: "Los Tigres".into(),
+            service_name: "Fútbol 5".into(),
+            employee_name: "Cancha 1".into(),
+            timezone: "America/Lima".into(),
+            dates: vec![
+                Utc.with_ymd_and_hms(2027, 1, 5, 1, 0, 0).unwrap(),
+                Utc.with_ymd_and_hms(2027, 1, 12, 1, 0, 0).unwrap(),
+            ],
+        };
+        let m = series(Kind::BookingSeriesCreated, &s);
+        assert_eq!(m.subject, "Tu reserva fija en Canchas El Golazo: 2 fechas");
+        assert!(
+            m.text.contains("Fútbol 5 en Cancha 1 estas 2 fechas:\n- 04/01/2027 a las 20:00\n- 11/01/2027 a las 20:00"),
+            "{}",
+            m.text
+        );
+        assert!(m.text.contains("El pago se hace en el local"));
+        let m = series(Kind::BookingSeriesCancelled, &s);
+        assert!(m.subject.starts_with("Reserva fija cancelada"));
+        assert!(m.text.contains("2 fechas quedan anuladas"));
     }
 
     #[test]

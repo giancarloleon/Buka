@@ -186,6 +186,18 @@ async fn prepare(
     let Some(to) = info.customer_email.clone() else {
         return Ok(None);
     };
+    if matches!(n.kind, Kind::BookingSeriesCreated | Kind::BookingSeriesCancelled) {
+        let cancelled = n.kind == Kind::BookingSeriesCancelled;
+        let Some(series) = repo::series_info(conn, n.tenant_id, booking_id, cancelled).await?
+        else {
+            return Ok(None);
+        };
+        if series.dates.is_empty() {
+            return Ok(None);
+        }
+        let m = templates::series(n.kind, &series);
+        return Ok(Some(Email { to, subject: m.subject, text: m.text }));
+    }
     // Un recordatorio de una cita cancelada o ya empezada no tiene sentido.
     if n.kind == Kind::BookingReminder && (!info.status.is_active() || info.starts_at <= Utc::now())
     {

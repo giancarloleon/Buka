@@ -11,6 +11,7 @@ pub mod employees;
 pub mod health;
 pub mod notifications;
 pub mod public;
+pub mod series;
 pub mod services;
 pub mod team;
 pub mod tenants;

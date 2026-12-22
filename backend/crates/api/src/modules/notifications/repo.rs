@@ -10,6 +10,7 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::Kind;
+use super::templates::SeriesInfo;
 use crate::modules::{bookings::domain::BookingStatus, tenants::domain::BusinessType};
 
 // --- Enlaces "gestionar mi reserva" ------------------------------------------------
@@ -223,6 +224,66 @@ pub async fn booking_info(
     .bind(booking_id)
     .fetch_optional(conn)
     .await
+}
+
+/// Reserva fija de la reserva `booking_id`, con sus fechas: las activas si se creó; las
+/// anuladas al cancelarla (las que empezaban después de la cancelación).
+pub async fn series_info(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    booking_id: Uuid,
+    cancelled: bool,
+) -> sqlx::Result<Option<SeriesInfo>> {
+    type Row = (Uuid, String, BusinessType, String, String, String, String);
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT bs.id, t.name, t.business_type, c.full_name, s.name, e.display_name, br.timezone
+         FROM bookings b
+         JOIN booking_series bs ON bs.tenant_id = b.tenant_id AND bs.id = b.series_id
+         JOIN tenants t ON t.id = b.tenant_id
+         JOIN customers c ON c.tenant_id = bs.tenant_id AND c.id = bs.customer_id
+         JOIN services s ON s.tenant_id = bs.tenant_id AND s.id = bs.service_id
+         JOIN employees e ON e.tenant_id = bs.tenant_id AND e.id = bs.employee_id
+         JOIN branches br ON br.tenant_id = b.tenant_id AND br.id = b.branch_id
+         WHERE b.tenant_id = $1 AND b.id = $2",
+    )
+    .bind(tenant_id)
+    .bind(booking_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((
+        series_id,
+        business_name,
+        business_type,
+        customer_name,
+        service_name,
+        employee_name,
+        timezone,
+    )) = row
+    else {
+        return Ok(None);
+    };
+    let dates = sqlx::query_scalar(
+        "SELECT b.starts_at FROM bookings b
+         JOIN booking_series bs ON bs.tenant_id = b.tenant_id AND bs.id = b.series_id
+         WHERE b.tenant_id = $1 AND b.series_id = $2
+           AND CASE WHEN $3 THEN b.status = 'cancelled' AND b.starts_at > bs.cancelled_at
+                    ELSE b.status IN ('pending', 'confirmed') END
+         ORDER BY b.starts_at",
+    )
+    .bind(tenant_id)
+    .bind(series_id)
+    .bind(cancelled)
+    .fetch_all(conn)
+    .await?;
+    Ok(Some(SeriesInfo {
+        business_name,
+        business_type,
+        customer_name,
+        service_name,
+        employee_name,
+        timezone,
+        dates,
+    }))
 }
 
 /// Email de un miembro actual del equipo (vista `tenant_members`, limitada a la empresa).

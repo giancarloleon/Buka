@@ -14,7 +14,7 @@ const SELECT: &str = "
            b.customer_id, c.full_name AS customer_name, c.phone AS customer_phone,
            c.email::text AS customer_email,
            b.price_cents, b.currency, b.notes, b.cancellation_reason, b.cancelled_at,
-           b.created_at, b.updated_at
+           b.series_id, b.created_at, b.updated_at
     FROM bookings b
     JOIN branches br ON br.tenant_id = b.tenant_id AND br.id = b.branch_id
     JOIN services s ON s.tenant_id = b.tenant_id AND s.id = b.service_id
@@ -79,6 +79,8 @@ pub struct NewBooking<'a> {
     pub notes: Option<&'a str>,
     /// Usuario del panel que la crea; `None` si la hizo el cliente en la página pública.
     pub created_by: Option<Uuid>,
+    /// Reserva fija a la que pertenece (F7.4).
+    pub series_id: Option<Uuid>,
 }
 
 pub async fn insert(
@@ -88,8 +90,8 @@ pub async fn insert(
 ) -> sqlx::Result<Uuid> {
     sqlx::query_scalar(
         "INSERT INTO bookings (tenant_id, branch_id, employee_id, service_id, customer_id, starts_at, ends_at,
-                               occupied_until, status, price_cents, currency, notes, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF(btrim($12), ''), $13)
+                               occupied_until, status, price_cents, currency, notes, created_by, series_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF(btrim($12), ''), $13, $14)
          RETURNING id",
     )
     .bind(tenant_id)
@@ -105,6 +107,7 @@ pub async fn insert(
     .bind(b.currency)
     .bind(b.notes)
     .bind(b.created_by)
+    .bind(b.series_id)
     .fetch_one(conn)
     .await
 }

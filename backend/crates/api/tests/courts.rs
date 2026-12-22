@@ -406,3 +406,184 @@ async fn multi_hour_bookings_are_limited_and_all_or_nothing(pool: PgPool) {
     let res = salon.patch("/api/v1/tenant", json!({"max_public_slots": 2})).await;
     assert_eq!(res.body["max_public_slots"], 2);
 }
+
+// --- Reservas fijas (F7.4) -----------------------------------------------------------------
+
+fn series_body(s: &Courts, court: &str, weeks: i32) -> Value {
+    json!({"service_id": s.service, "employee_id": court, "first_date": day(7).to_string(),
+           "start_time": "20:00", "weeks": weeks})
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn weekly_series_skip_busy_weeks_and_send_one_email(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let mut owner = app.client();
+    let s = setup(&mut owner, "golazo").await;
+    app.deliver().await;
+    // La segunda semana ya está ocupada a esa hora en la Cancha 1.
+    let busy = owner
+        .post(
+            "/api/v1/bookings",
+            json!({"service_id": s.service, "employee_id": s.courts[0],
+                   "starts_at": format!("{}T20:00", day(14)),
+                   "customer": {"full_name": "Otro", "phone": "+51 999 000 000"}}),
+        )
+        .await;
+    assert_eq!(busy.status, StatusCode::CREATED);
+    app.deliver().await;
+
+    let preview =
+        owner.post("/api/v1/booking-series/preview", series_body(&s, &s.courts[0], 4)).await;
+    assert_eq!(preview.status, StatusCode::OK, "{:?}", preview.body);
+    let available: Vec<bool> = preview.body["dates"]
+        .as_array()
+        .expect("dates")
+        .iter()
+        .map(|d| d["available"].as_bool().expect("bool"))
+        .collect();
+    assert_eq!(available, [true, false, true, true]);
+    assert_eq!(count(&pool, "bookings", s.tenant).await, 1, "la vista previa no reserva nada");
+    assert_eq!(count(&pool, "customers", s.tenant).await, 1, "ni deja fichas");
+
+    let mut body = series_body(&s, &s.courts[0], 4);
+    body["customer"] = json!({"full_name": "Los Tigres", "phone": "+51 999 111 222", "email": "tigres@example.com"});
+    let res = owner.post("/api/v1/booking-series", body).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+    assert_eq!(res.body["created"].as_array().map(Vec::len), Some(3));
+    assert_eq!(res.body["skipped"][0]["date"], day(14).to_string());
+    assert!(res.body["skipped"][0]["reason"].as_str().is_some());
+    let series_id = res.body["id"].as_str().expect("id").to_string();
+
+    // Un único correo con las 3 fechas, no uno por reserva.
+    let emails = app.deliver_emails().await;
+    let to_tigres: Vec<_> = emails.iter().filter(|e| e.to == "tigres@example.com").collect();
+    assert_eq!(to_tigres.len(), 1, "{:?}", emails.iter().map(|e| &e.subject).collect::<Vec<_>>());
+    assert_eq!(to_tigres[0].subject, "Tu reserva fija en Canchas El Golazo: 3 fechas");
+    assert_eq!(to_tigres[0].text.matches("a las 20:00").count(), 3);
+
+    let list = owner.get("/api/v1/booking-series").await;
+    assert_eq!(list.body[0]["upcoming"], 3);
+    assert_eq!(list.body[0]["customer_name"], "Los Tigres");
+    let one = owner
+        .get(&format!("/api/v1/bookings?from={}T00:00:00Z&to={}T00:00:00Z", day(6), day(9)))
+        .await;
+    assert_eq!(one.body[0]["series_id"], series_id.as_str());
+
+    // Cancelar la serie anula las fechas futuras y avisa una vez.
+    let res = owner.post(&format!("/api/v1/booking-series/{series_id}/cancel"), json!({})).await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    assert_eq!(res.body["cancelled"], 3);
+    let emails = app.deliver_emails().await;
+    assert_eq!(
+        emails.iter().filter(|e| e.subject.starts_with("Reserva fija cancelada")).count(),
+        1
+    );
+    assert_eq!(owner.get("/api/v1/booking-series").await.body[0]["upcoming"], 0);
+    let again = owner.post(&format!("/api/v1/booking-series/{series_id}/cancel"), json!({})).await;
+    assert_eq!(again.status, StatusCode::CONFLICT);
+    // La reserva que ya existía sigue en pie.
+    assert_eq!(
+        owner
+            .get(&format!("/api/v1/bookings/{}", busy.body["id"].as_str().expect("id")))
+            .await
+            .body["status"],
+        "confirmed"
+    );
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn series_respect_scope_validation_and_isolation(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let mut owner = app.client();
+    let s = setup(&mut owner, "golazo").await;
+    let customer = json!({"full_name": "Los Tigres", "phone": "+51 999 111 222"});
+
+    // Recepción crea reservas fijas en cualquier cancha.
+    insert_member(&pool, &s.tenant.to_string(), "recepcion@example.com", "employee").await;
+    let mut desk = app.client();
+    login(&mut desk, "recepcion@example.com", "una-clave-segura").await;
+    let mut body = series_body(&s, &s.courts[1], 2);
+    body["customer"] = customer.clone();
+    assert_eq!(desk.post("/api/v1/booking-series", body).await.status, StatusCode::CREATED);
+
+    // Validación: semanas, cliente y fechas ya ocupadas.
+    let mut too_long = series_body(&s, &s.courts[0], 27);
+    too_long["customer"] = customer.clone();
+    assert_eq!(
+        owner.post("/api/v1/booking-series", too_long).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let no_customer = owner.post("/api/v1/booking-series", series_body(&s, &s.courts[0], 2)).await;
+    assert_eq!(no_customer.error_fields(), ["customer_id"]);
+    let mut taken = series_body(&s, &s.courts[1], 2);
+    taken["customer"] = customer.clone();
+    let res = owner.post("/api/v1/booking-series", taken).await;
+    assert_eq!(res.status, StatusCode::CONFLICT, "ninguna fecha libre: {:?}", res.body);
+
+    // Otro negocio: ni con sus canchas ni cancelando series ajenas.
+    let mut other = app.client();
+    let o = setup(&mut other, "chanchita").await;
+    let mut foreign = series_body(&s, &o.courts[0], 2);
+    foreign["customer"] = customer;
+    let res = owner.post("/api/v1/booking-series", foreign).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.error_fields(), ["employee_id"]);
+    let mine =
+        owner.get("/api/v1/booking-series").await.body[0]["id"].as_str().expect("id").to_string();
+    assert_eq!(other.get("/api/v1/booking-series").await.body, json!([]));
+    let res = other.post(&format!("/api/v1/booking-series/{mine}/cancel"), json!({})).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn salon_employees_only_create_series_on_their_own_agenda(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let mut owner = app.client();
+    let tenant = common::register_owner(&mut owner, "centro@example.com", "centro").await;
+    let branch =
+        owner.get("/api/v1/branches").await.body[0]["id"].as_str().expect("id").to_string();
+    let service = id_of(
+        owner
+            .post(
+                "/api/v1/services",
+                json!({"name": "Corte", "price_cents": 2500, "duration_minutes": 30}),
+            )
+            .await,
+    );
+    let luis = id_of(
+        owner
+            .post(
+                "/api/v1/employees",
+                json!({"branch_id": branch, "display_name": "Luis", "service_ids": [service]}),
+            )
+            .await,
+    );
+    let marta = id_of(
+        owner
+            .post(
+                "/api/v1/employees",
+                json!({"branch_id": branch, "display_name": "Marta", "service_ids": [service]}),
+            )
+            .await,
+    );
+    insert_member(&pool, &tenant, "luis@example.com", "employee").await;
+    sqlx::query("UPDATE employees SET user_id = (SELECT id FROM users WHERE email = 'luis@example.com') WHERE id = $1")
+        .bind(luis.parse::<Uuid>().expect("uuid"))
+        .execute(&pool)
+        .await
+        .expect("vincular");
+    let mut emp = app.client();
+    login(&mut emp, "luis@example.com", "una-clave-segura").await;
+    let body = |employee: &str| {
+        json!({"service_id": service, "employee_id": employee, "first_date": day(7).to_string(),
+               "start_time": "10:00", "weeks": 2})
+    };
+    assert_eq!(
+        emp.post("/api/v1/booking-series/preview", body(&marta)).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        emp.post("/api/v1/booking-series/preview", body(&luis)).await.status,
+        StatusCode::OK
+    );
+}

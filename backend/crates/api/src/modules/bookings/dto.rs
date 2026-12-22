@@ -30,6 +30,8 @@ pub struct BookingResponse {
     pub notes: Option<String>,
     pub cancellation_reason: Option<String>,
     pub cancelled_at: Option<DateTime<Utc>>,
+    /// Reserva fija a la que pertenece, si la hay (F7.4).
+    pub series_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

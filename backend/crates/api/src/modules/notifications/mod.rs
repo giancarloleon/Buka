@@ -34,6 +34,10 @@ pub enum Kind {
     TeamBookingCreated,
     TeamBookingCancelled,
     TeamBookingRescheduled,
+    /// Al cliente: reserva fija creada, con todas sus fechas (F7.4). Va ligada a la primera.
+    BookingSeriesCreated,
+    /// Al cliente: reserva fija cancelada (las fechas futuras).
+    BookingSeriesCancelled,
     /// Al equipo gestor: la prueba o el periodo Pro terminan pronto (sin reserva).
     PlanEnding,
     /// Al equipo gestor: la prueba o el periodo Pro han terminado (sin reserva).
@@ -65,6 +69,27 @@ pub async fn new_booking_link(
     let (token, hash) = new_token()?;
     repo::insert_link(conn, tenant_id, booking_id, &hash).await?;
     Ok(token)
+}
+
+/// Si la cita empieza antes de que tocara el recordatorio, se da por gestionado.
+pub async fn skip_reminder_if_due(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    booking_id: Uuid,
+) -> AppResult<()> {
+    repo::skip_reminder_if_due(conn, tenant_id, booking_id).await?;
+    Ok(())
+}
+
+/// Un único aviso al cliente para toda la reserva fija, ligado a una de sus reservas.
+pub async fn series_notice(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    booking_id: Uuid,
+    kind: Kind,
+) -> AppResult<()> {
+    repo::enqueue_customer(conn, tenant_id, booking_id, kind).await?;
+    Ok(())
 }
 
 /// Reserva nueva: confirmación al cliente y, si la hizo él, aviso al equipo.

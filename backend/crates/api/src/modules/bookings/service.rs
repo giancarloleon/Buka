@@ -148,6 +148,10 @@ pub struct NewBookingInput<'a> {
     pub starts_at: NaiveDateTime,
     pub notes: Option<&'a str>,
     pub channel: Channel,
+    /// Reserva fija a la que pertenece (F7.4).
+    pub series_id: Option<Uuid>,
+    /// Sin aviso por reserva: la serie manda un único correo con todas las fechas.
+    pub quiet: bool,
 }
 
 pub async fn create_booking(
@@ -216,6 +220,7 @@ pub async fn create_booking(
                 Channel::Staff { user_id } => Some(user_id),
                 Channel::Public { .. } => None,
             },
+            series_id: input.series_id,
         },
     )
     .await
@@ -224,7 +229,11 @@ pub async fn create_booking(
         Channel::Staff { .. } => Actor::Staff,
         Channel::Public { .. } => Actor::Customer,
     };
-    notifications::booking_created(conn, tenant_id, id, actor).await?;
+    if input.quiet {
+        notifications::skip_reminder_if_due(conn, tenant_id, id).await?;
+    } else {
+        notifications::booking_created(conn, tenant_id, id, actor).await?;
+    }
     Ok(id)
 }
 
@@ -254,6 +263,8 @@ pub async fn create(
             starts_at: req.starts_at,
             notes: req.notes.as_deref(),
             channel: Channel::Staff { user_id: ctx.user_id },
+            series_id: None,
+            quiet: false,
         },
     )
     .await
