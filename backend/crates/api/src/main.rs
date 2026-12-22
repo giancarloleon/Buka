@@ -16,7 +16,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     }
     // `api billing …`: el operador consulta o cambia el plan de una empresa (ver `billing/cli.rs`).
     if std::env::args().nth(1).as_deref() == Some("billing") {
-        return run_billing().await;
+        if let Err(e) = run_billing().await {
+            // Mensaje legible para el operador (sin el formato `Debug` de `main`).
+            eprintln!("error: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
     }
 
     // `.env` es opcional: en producción las variables vienen del entorno.

@@ -42,6 +42,7 @@ pub async fn get(State(s): State<AppState>, ctx: TenantCtx) -> AppResult<Json<Bi
         trial_days_left: sub.trial_days_left(now),
         limits: sub.effective_plan(now).limits(),
         free_limits: Plan::Free.limits(),
+        pro_limits: Plan::Pro.limits(),
         usage,
         pro_price: Price {
             amount_cents: billing.pro_price_cents,

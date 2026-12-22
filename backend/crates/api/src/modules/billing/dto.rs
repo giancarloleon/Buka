@@ -18,6 +18,8 @@ pub struct BillingResponse {
     pub limits: Limits,
     /// Límites de Free: lo que pasará al terminar la prueba o el periodo pagado.
     pub free_limits: Limits,
+    /// Límites de Pro, para comparar.
+    pub pro_limits: Limits,
     pub usage: Usage,
     pub pro_price: Price,
     /// Instrucciones de pago manual (texto plano, puede tener saltos de línea).

@@ -145,6 +145,7 @@ async fn new_business_starts_a_pro_trial(pool: PgPool) {
     assert_eq!(b["limits"]["max_active_employees"], Value::Null);
     assert_eq!(b["free_limits"]["max_active_employees"], 1);
     assert_eq!(b["free_limits"]["max_monthly_bookings"], 50);
+    assert_eq!(b["pro_limits"]["team_accounts"], true);
     assert_eq!(b["usage"], json!({"active_employees": 1, "bookings_this_month": 1}));
     assert_eq!(b["pro_price"], json!({"amount_cents": 4900, "currency": "PEN"}));
     assert_eq!(b["payment_instructions"], Value::Null);
