@@ -24,6 +24,9 @@ const profileSchema = z.object({
     }),
   ),
   employees: z.array(z.object({ id: z.string(), display_name: z.string() })),
+  opening_hours: z
+    .array(z.object({ weekday: z.number().int(), opens_at: z.string(), closes_at: z.string() }))
+    .default([]),
 })
 export type PublicProfile = z.infer<typeof profileSchema>
 export type PublicService = PublicProfile['services'][number]
@@ -82,6 +85,29 @@ export function usePublicAvailability(
       return apiRequest(`${base(slug)}/availability?${q}`, availabilitySchema)
     },
     enabled: Boolean(params.serviceId && params.date),
+  })
+}
+
+const availableDaysSchema = z.object({ available: z.array(z.string()) })
+
+/** Días (de `from`, durante `days`) con alguna hora libre. */
+export function usePublicAvailableDays(
+  slug: string,
+  params: { serviceId?: string; from: string; days: number; employeeId?: string },
+) {
+  return useQuery({
+    queryKey: ['public', slug, 'availability', 'days', params],
+    queryFn: () => {
+      const q = new URLSearchParams({
+        service_id: params.serviceId ?? '',
+        from: params.from,
+        days: String(params.days),
+      })
+      if (params.employeeId) q.set('employee_id', params.employeeId)
+      return apiRequest(`${base(slug)}/availability/days?${q}`, availableDaysSchema)
+    },
+    enabled: Boolean(params.serviceId && params.from),
+    retry: false,
   })
 }
 

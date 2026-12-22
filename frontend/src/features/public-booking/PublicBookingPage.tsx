@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowLeft, Check, Clock, MapPin, Phone, UserRound } from 'lucide-react'
+import { ArrowLeft, Check, Clock, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useParams } from 'react-router'
@@ -19,6 +19,7 @@ import {
   useCreatePublicBooking,
   usePublicProfile,
 } from './api'
+import { BusinessHeader } from './BusinessHeader'
 import { DayTimePicker, type DayTimePickerProps } from './DayTimePicker'
 import { PublicLayout } from './PublicLayout'
 
@@ -51,7 +52,7 @@ export function PublicBookingPage() {
 }
 
 type Step = 'service' | 'employee' | 'time' | 'details'
-const STEPS: { id: Step; label: string }[] = [
+const ALL_STEPS: { id: Step; label: string }[] = [
   { id: 'service', label: 'Servicio' },
   { id: 'employee', label: 'Profesional' },
   { id: 'time', label: 'Día y hora' },
@@ -68,29 +69,21 @@ function BookingFlow({ slug, profile }: { slug: string; profile: PublicProfile }
   const [created, setCreated] = useState<PublicBookingCreated | null>(null)
 
   const service = services.find((s) => s.id === serviceId)
-  const employee = employees.find((e) => e.id === employeeId)
+  // Con un solo profesional para el servicio (o en todo el negocio) no se pregunta «¿Con quién?».
+  const choosesEmployee = service ? service.employee_ids.length > 1 : employees.length > 1
+  const STEPS = choosesEmployee ? ALL_STEPS : ALL_STEPS.filter((s) => s.id !== 'employee')
   const stepIndex = STEPS.findIndex((s) => s.id === step)
-
-  const subtitle = (
-    <span className="flex flex-wrap gap-x-4 gap-y-1">
-      {business.address && (
-        <span className="inline-flex items-center gap-1">
-          <MapPin aria-hidden="true" className="size-3.5" />
-          {business.address}
-        </span>
-      )}
-      {business.phone && (
-        <span className="inline-flex items-center gap-1">
-          <Phone aria-hidden="true" className="size-3.5" />
-          {business.phone}
-        </span>
-      )}
-    </span>
-  )
+  const onlyEmployee =
+    service?.employee_ids.length === 1 ? employees.find((e) => e.id === service.employee_ids[0]) : undefined
+  const employeeName =
+    employees.find((e) => e.id === employeeId)?.display_name ??
+    onlyEmployee?.display_name ??
+    'Cualquiera disponible'
+  const header = <BusinessHeader profile={profile} />
 
   if (created) {
     return (
-      <PublicLayout title={business.name} subtitle={subtitle}>
+      <PublicLayout title={business.name} header={header}>
         <Confirmation slug={slug} booking={created} />
       </PublicLayout>
     )
@@ -98,15 +91,18 @@ function BookingFlow({ slug, profile }: { slug: string; profile: PublicProfile }
 
   if (services.length === 0) {
     return (
-      <PublicLayout title={business.name} subtitle={subtitle}>
+      <PublicLayout title={business.name} header={header}>
         <FormAlert message="Este negocio todavía no acepta reservas online." />
       </PublicLayout>
     )
   }
 
   return (
-    <PublicLayout title={business.name} subtitle={subtitle}>
-      <ol aria-label="Pasos" className="mb-6 grid grid-cols-4 gap-2 text-xs">
+    <PublicLayout title={business.name} header={header}>
+      <ol
+        aria-label="Pasos"
+        className={`mb-6 grid gap-2 text-xs ${STEPS.length === 4 ? 'grid-cols-4' : 'grid-cols-3'}`}
+      >
         {STEPS.map((s, i) => (
           <li
             key={s.id}
@@ -147,7 +143,7 @@ function BookingFlow({ slug, profile }: { slug: string; profile: PublicProfile }
                     setServiceId(s.id)
                     setEmployeeId('')
                     setTime('')
-                    setStep('employee')
+                    setStep(s.employee_ids.length > 1 ? 'employee' : 'time')
                   }}
                   className="flex w-full items-center gap-4 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
                 >
@@ -220,13 +216,19 @@ function BookingFlow({ slug, profile }: { slug: string; profile: PublicProfile }
           }}
           onTime={setTime}
           onNext={() => setStep('details')}
+          summary={{
+            service: service.name,
+            price: formatMoney(service.price_cents, business.currency),
+            minutes: service.duration_minutes,
+            employee: employeeName,
+          }}
         />
       )}
 
       {step === 'details' && service && time && (
         <DetailsStep
           slug={slug}
-          summary={`${service.name} · ${employee?.display_name ?? 'Cualquiera disponible'} · ${date} ${time}`}
+          summary={`${service.name} · ${employeeName} · ${longDate(date)}, ${time} · ${formatMoney(service.price_cents, business.currency)}`}
           input={{
             service_id: service.id,
             ...(employeeId ? { employee_id: employeeId } : {}),
@@ -243,18 +245,46 @@ function BookingFlow({ slug, profile }: { slug: string; profile: PublicProfile }
   )
 }
 
-type TimeStepProps = DayTimePickerProps & { onNext: () => void }
+/** «martes 23 de diciembre» para una fecha local AAAA-MM-DD. */
+function longDate(date: string) {
+  return new Intl.DateTimeFormat('es', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T12:00:00Z`))
+}
 
-function TimeStep({ onNext, ...picker }: TimeStepProps) {
+type TimeStepProps = DayTimePickerProps & {
+  onNext: () => void
+  summary: { service: string; price: string; minutes: number; employee: string }
+}
+
+function TimeStep({ onNext, summary, ...picker }: TimeStepProps) {
   return (
-    <section aria-labelledby="step-time" className="grid gap-4">
+    // En el móvil la barra del resumen queda fija abajo: hueco para que no tape las horas.
+    <section aria-labelledby="step-time" className="grid gap-4 pb-28 sm:pb-0">
       <h2 id="step-time" className="text-lg font-semibold">
         Elige día y hora
       </h2>
       <DayTimePicker {...picker} />
-      <Button className="w-full sm:w-auto sm:justify-self-end" disabled={!picker.time} onClick={onNext}>
-        Continuar
-      </Button>
+      <div className="fixed inset-x-0 bottom-0 z-10 border-t bg-background/95 p-3 shadow-lg backdrop-blur sm:static sm:rounded-xl sm:border sm:p-4 sm:shadow-none">
+        <div className="mx-auto flex max-w-2xl items-center gap-3">
+          <div className="min-w-0 flex-1 text-sm" aria-live="polite">
+            <p className="truncate font-medium">
+              {summary.service} · {summary.price}
+            </p>
+            <p className="truncate text-muted-foreground">
+              {picker.time
+                ? `${longDate(picker.date)}, ${picker.time} · ${summary.minutes} min`
+                : `${summary.employee} · elige una hora`}
+            </p>
+          </div>
+          <Button disabled={!picker.time} onClick={onNext}>
+            Continuar
+          </Button>
+        </div>
+      </div>
     </section>
   )
 }
