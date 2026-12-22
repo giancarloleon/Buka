@@ -121,6 +121,9 @@ Test: `summary_permissions_validation_and_isolation`.
   (`40P01`); se responde igualmente `409`.
 - Un empleado solo accede a las reservas de su propia ficha (las ajenas responden 404) y solo modifica su
   propio horario y bloqueos. Test: `employees_manage_only_their_own_agenda`.
+- En canchas (`sports_court`) el rol empleado es **recepción**: gestiona todas las reservas y los horarios y
+  bloqueos de las canchas, pero no el catálogo, el equipo, los indicadores ni el plan. Las cuentas nunca se
+  vinculan a una cancha (la API lo rechaza y la sesión lo ignora). Tests en `tests/courts.rs`.
 
 ## Página pública
 - Endpoints separados del panel con un contrato mínimo (sin datos de contacto de empleados ni de otros

@@ -166,6 +166,10 @@ Content-Type: application/json
 }
 ```
 
+`business_type`: `barbershop`, `hair_salon` o `sports_court`. En canchas, cada «empleado» de la API es una
+cancha y cada «servicio» una modalidad (Fútbol 5 · 60 min). El motor de reservas es el mismo. `GET /auth/me`
+devuelve `tenant.business_type` para que el panel adapte sus textos.
+
 `201 Created` + `Set-Cookie: rp_session=…; HttpOnly; SameSite=Lax; Secure`
 
 ```json

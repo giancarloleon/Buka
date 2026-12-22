@@ -4,6 +4,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F7.1 Canchas deportivas
+- Tipo de negocio **Canchas deportivas** (`sports_court`) al registrarse. Reutiliza el motor de reservas: cada
+  cancha es un recurso y cada modalidad (Fútbol 5 · 60 min) un servicio, con los mismos horarios, bloqueos,
+  disponibilidad y garantía anti-solape.
+- El panel, la página pública, la landing y los correos adaptan sus textos: Canchas, Modalidades, «¿Qué
+  cancha?», «Cualquier cancha libre», «Fútbol 5 en Cancha 1». Una cancha no tiene email ni teléfono.
+- En canchas el rol empleado es **Recepción**: ve y gestiona todas las reservas y los horarios y bloqueos de
+  las canchas, pero no el catálogo ni el equipo. Las cuentas no se vinculan a canchas.
+- El límite de Free y los avisos del plan hablan de «1 cancha activa» en estos negocios.
+- **Pago en el local** para todos los negocios: lo dicen la página pública, la confirmación y los correos.
+- Corregido: la preparación de los E2E fallaba al verificar el email (respuesta 204 sin cuerpo), y los E2E se
+  han adaptado a la nueva página pública.
+- 231 tests de backend, 148 de frontend y 9 E2E.
+
 ### Changed — Página pública más amable para el cliente
 - Cabecera del negocio con iniciales, tipo de negocio y estado de hoy («Abierto ahora · hasta las 19:00»,
   «Cerrado ahora · abre hoy a las 15:00», «Hoy cerrado»). Incluye el horario de la semana desplegable, la
