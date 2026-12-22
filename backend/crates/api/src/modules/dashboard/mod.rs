@@ -32,17 +32,24 @@ pub struct SummaryQuery {
 }
 
 impl SummaryQuery {
-    /// Rango de como mucho [`MAX_DAYS`] días, con `to_date` ≥ `from_date`.
     pub fn validate(&self) -> AppResult<()> {
-        if self.to_date < self.from_date
-            || self.to_date - self.from_date >= Duration::days(MAX_DAYS)
-        {
-            return Err(AppError::BadRequest(format!(
-                "Rango no válido: `to_date` debe ser igual o posterior a `from_date` y como mucho {MAX_DAYS} días"
-            )));
-        }
-        Ok(())
+        validate_range(self.from_date, self.to_date, "from_date", "to_date")
     }
+}
+
+/// Rango de como mucho [`MAX_DAYS`] días, con `to` ≥ `from` (los nombres son los de los parámetros).
+pub fn validate_range(
+    from: NaiveDate,
+    to: NaiveDate,
+    from_name: &str,
+    to_name: &str,
+) -> AppResult<()> {
+    if to < from || to - from >= Duration::days(MAX_DAYS) {
+        return Err(AppError::BadRequest(format!(
+            "Rango no válido: `{to_name}` debe ser igual o posterior a `{from_name}` y como mucho {MAX_DAYS} días"
+        )));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
@@ -129,40 +136,8 @@ async fn load(
     from: NaiveDate,
     to: NaiveDate,
 ) -> AppResult<Summary> {
-    // Zona de la sucursal principal y moneda de la empresa. Las sumas solo incluyen
-    // reservas en la moneda actual (si cambiara, las antiguas no se mezclan).
-    let (timezone, currency): (String, String) = sqlx::query_as(
-        "SELECT b.timezone, t.currency FROM tenants t
-         JOIN LATERAL (SELECT timezone FROM branches WHERE tenant_id = t.id ORDER BY created_at, id LIMIT 1) b ON true
-         WHERE t.id = $1",
-    )
-    .bind(tenant_id)
-    .fetch_one(&mut *conn)
-    .await?;
-
-    let totals: Totals = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT count(*) AS bookings,
-                count(*) FILTER (WHERE status = 'pending') AS pending,
-                count(*) FILTER (WHERE status = 'confirmed') AS confirmed,
-                count(*) FILTER (WHERE status = 'completed') AS completed,
-                count(*) FILTER (WHERE status = 'cancelled') AS cancelled,
-                count(*) FILTER (WHERE status = 'no_show') AS no_show,
-                COALESCE(sum(price_cents) FILTER (WHERE status = 'completed' AND currency = $5), 0)::bigint
-                    AS revenue_completed_cents,
-                COALESCE(sum(price_cents) FILTER (WHERE status IN ('pending', 'confirmed') AND currency = $5), 0)::bigint
-                    AS revenue_expected_cents,
-                (SELECT count(*) FROM customers WHERE tenant_id = $1 AND {customers_range}) AS new_customers
-         FROM bookings WHERE tenant_id = $1 AND {bookings_range}",
-        customers_range = in_local_range("created_at"),
-        bookings_range = in_local_range("starts_at"),
-    )))
-    .bind(tenant_id)
-    .bind(from)
-    .bind(to)
-    .bind(&timezone)
-    .bind(&currency)
-    .fetch_one(&mut *conn)
-    .await?;
+    let (timezone, currency) = timezone_and_currency(conn, tenant_id).await?;
+    let totals = totals(conn, tenant_id, from, to, &timezone, &currency).await?;
 
     // Serie diaria completa (los días sin reservas salen a cero).
     let by_day: Vec<DayStat> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -223,4 +198,54 @@ async fn load(
         by_service,
         by_employee,
     })
+}
+
+/// Zona de la sucursal principal y moneda de la empresa. Las sumas solo incluyen
+/// reservas en la moneda actual (si cambiara, las antiguas no se mezclan).
+pub(crate) async fn timezone_and_currency(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> AppResult<(String, String)> {
+    Ok(sqlx::query_as(
+        "SELECT b.timezone, t.currency FROM tenants t
+         JOIN LATERAL (SELECT timezone FROM branches WHERE tenant_id = t.id ORDER BY created_at, id LIMIT 1) b ON true
+         WHERE t.id = $1",
+    )
+    .bind(tenant_id)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// Totales por estado, ingresos y clientes nuevos de un rango de fechas locales.
+pub(crate) async fn totals(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    from: NaiveDate,
+    to: NaiveDate,
+    timezone: &str,
+    currency: &str,
+) -> AppResult<Totals> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) AS bookings,
+                count(*) FILTER (WHERE status = 'pending') AS pending,
+                count(*) FILTER (WHERE status = 'confirmed') AS confirmed,
+                count(*) FILTER (WHERE status = 'completed') AS completed,
+                count(*) FILTER (WHERE status = 'cancelled') AS cancelled,
+                count(*) FILTER (WHERE status = 'no_show') AS no_show,
+                COALESCE(sum(price_cents) FILTER (WHERE status = 'completed' AND currency = $5), 0)::bigint
+                    AS revenue_completed_cents,
+                COALESCE(sum(price_cents) FILTER (WHERE status IN ('pending', 'confirmed') AND currency = $5), 0)::bigint
+                    AS revenue_expected_cents,
+                (SELECT count(*) FROM customers WHERE tenant_id = $1 AND {customers_range}) AS new_customers
+         FROM bookings WHERE tenant_id = $1 AND {bookings_range}",
+        customers_range = in_local_range("created_at"),
+        bookings_range = in_local_range("starts_at"),
+    )))
+    .bind(tenant_id)
+    .bind(from)
+    .bind(to)
+    .bind(timezone)
+    .bind(currency)
+    .fetch_one(&mut *conn)
+    .await?)
 }

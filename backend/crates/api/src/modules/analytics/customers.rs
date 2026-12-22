@@ -22,7 +22,7 @@ use crate::{
     extract::ApiQuery,
     modules::{
         billing,
-        dashboard::{BILLABLE, SummaryQuery, in_local_range},
+        dashboard::{BILLABLE, SummaryQuery, in_local_range, timezone_and_currency},
     },
     state::AppState,
 };
@@ -131,14 +131,7 @@ async fn load(
     from: NaiveDate,
     to: NaiveDate,
 ) -> AppResult<CustomersReport> {
-    let (timezone, currency): (String, String) = sqlx::query_as(
-        "SELECT b.timezone, t.currency FROM tenants t
-         JOIN LATERAL (SELECT timezone FROM branches WHERE tenant_id = t.id ORDER BY created_at, id LIMIT 1) b ON true
-         WHERE t.id = $1",
-    )
-    .bind(tenant_id)
-    .fetch_one(&mut *conn)
-    .await?;
+    let (timezone, currency) = timezone_and_currency(conn, tenant_id).await?;
 
     // `returning` es palabra reservada en PostgreSQL: va entre comillas.
     // Parámetros comunes: $1 empresa, $2–$3 fechas locales, $4 zona y $5 moneda.

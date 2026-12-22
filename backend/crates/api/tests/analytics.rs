@@ -1,5 +1,5 @@
-//! Analítica avanzada (F8): ocupación por recurso y por hora, y clientes y canal,
-//! solo en Pro; permisos y aislamiento entre empresas.
+//! Analítica avanzada (F8): ocupación por recurso y por hora, clientes y canal,
+//! comparación de periodos y exportación a CSV; solo en Pro; permisos y aislamiento.
 
 #![allow(clippy::expect_used)]
 
@@ -184,7 +184,12 @@ async fn occupancy_is_pro_only(pool: PgPool) {
     .await
     .expect("expirar");
 
-    for path in [uri(day(0), day(6)), customers_uri(day(0), day(6))] {
+    for path in [
+        uri(day(0), day(6)),
+        customers_uri(day(0), day(6)),
+        comparison_uri(day(7), day(13), day(0), day(6)),
+        csv_uri(day(0), day(6)),
+    ] {
         let res = owner.get(&path).await;
         assert_eq!(res.status, StatusCode::PAYMENT_REQUIRED, "{path}: {:?}", res.body);
         assert_eq!(res.error_code(), "plan_limit");
@@ -225,6 +230,15 @@ async fn occupancy_permissions_validation_and_isolation(pool: PgPool) {
     assert_eq!(emp.get(&q).await.status, StatusCode::FORBIDDEN);
     let cq = customers_uri(day(1), day(1));
     assert_eq!(emp.get(&cq).await.status, StatusCode::FORBIDDEN);
+    let compare = comparison_uri(day(1), day(1), day(0), day(0));
+    assert_eq!(emp.get(&compare).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(emp.get(&csv_uri(day(1), day(1))).await.status, StatusCode::FORBIDDEN);
+
+    // Comparación y CSV: B no ve las reservas de A.
+    assert_eq!(b.get(&compare).await.body["current"]["totals"]["bookings"], 0);
+    assert_eq!(a.get(&compare).await.body["current"]["totals"]["bookings"], 1);
+    assert_eq!(b.get(&csv_uri(day(1), day(1))).await.text.lines().count(), 1);
+    assert_eq!(a.get(&csv_uri(day(1), day(1))).await.text.lines().count(), 2);
 
     // Clientes: B no ve los de A.
     assert_eq!(b.get(&cq).await.body["customers"]["active"], 0);
@@ -235,6 +249,10 @@ async fn occupancy_permissions_validation_and_isolation(pool: PgPool) {
     assert_eq!(a.get(&uri(day(2), day(0))).await.status, StatusCode::BAD_REQUEST);
     assert_eq!(a.get(&uri(day(0), day(400))).await.status, StatusCode::BAD_REQUEST);
     assert_eq!(a.get(&customers_uri(day(2), day(0))).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(a.get(&csv_uri(day(2), day(0))).await.status, StatusCode::BAD_REQUEST);
+    let res = a.get(&comparison_uri(day(0), day(1), day(1), day(0))).await;
+    assert_eq!(res.status, StatusCode::BAD_REQUEST);
+    assert!(res.body["error"]["message"].as_str().expect("mensaje").contains("previous_to"));
 }
 
 // --- F8.2 Clientes y canal ------------------------------------------------------
@@ -355,4 +373,88 @@ async fn customers_new_returning_top_and_channels(pool: PgPool) {
     assert_eq!(res.body["customers"], json!({"active": 0, "returning": 0, "new": 0}));
     assert_eq!(res.body["channels"].as_array().expect("canales").len(), 3);
     assert_eq!(res.body["channels"][2]["channel"], "recurring");
+}
+
+// --- F8.3 Comparar y exportar -----------------------------------------------------
+
+fn comparison_uri(
+    from: NaiveDate,
+    to: NaiveDate,
+    prev_from: NaiveDate,
+    prev_to: NaiveDate,
+) -> String {
+    format!(
+        "/api/v1/analytics/comparison?from_date={from}&to_date={to}&previous_from={prev_from}&previous_to={prev_to}"
+    )
+}
+
+fn csv_uri(from: NaiveDate, to: NaiveDate) -> String {
+    format!("/api/v1/analytics/bookings.csv?from_date={from}&to_date={to}")
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn comparison_returns_both_periods(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let mut owner = app.client();
+    let s = setup(&mut owner, "canchas").await;
+    // Una reserva en el periodo de referencia y dos en el elegido.
+    book(&mut owner, &s, &s.luis, day(2), "09:00").await;
+    book(&mut owner, &s, &s.luis, day(9), "09:00").await;
+    book(&mut owner, &s, &s.marta, day(10), "10:00").await;
+
+    let res = owner.get(&comparison_uri(day(8), day(14), day(1), day(7))).await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    let b = &res.body;
+    assert_eq!(b["currency"], "PEN");
+    assert_eq!(b["current"]["from_date"], day(8).to_string());
+    assert_eq!(b["previous"]["to_date"], day(7).to_string());
+    assert_eq!(b["current"]["totals"]["bookings"], 2);
+    assert_eq!(b["current"]["totals"]["revenue_expected_cents"], 16000);
+    assert_eq!(b["previous"]["totals"]["bookings"], 1);
+    // 7 días × 4 h × 2 recursos abiertos en cada periodo.
+    assert_eq!(b["current"]["occupancy"], json!({"open_minutes": 3360, "booked_minutes": 120}));
+    assert_eq!(b["previous"]["occupancy"], json!({"open_minutes": 3360, "booked_minutes": 60}));
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn bookings_csv_is_a_safe_spreadsheet(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let mut owner = app.client();
+    let s = setup(&mut owner, "canchas").await;
+    let date = day(3);
+    let res = owner
+        .post(
+            "/api/v1/bookings",
+            json!({"service_id": s.service, "employee_id": s.luis, "starts_at": format!("{date}T09:00"),
+                   "customer": {"full_name": "=Ruiz, \"El Tigre\"", "phone": "+51 999 111 222",
+                                "email": "tigre@example.com"}}),
+        )
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{:?}", res.body);
+    let cancelled = book(&mut owner, &s, &s.marta, date, "10:00").await;
+    owner
+        .post(&format!("/api/v1/bookings/{cancelled}/status"), json!({"status": "cancelled"}))
+        .await;
+
+    let res = owner.get(&csv_uri(date, date)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.text);
+    assert_eq!(res.headers["content-type"], "text/csv; charset=utf-8");
+    assert_eq!(
+        res.headers["content-disposition"],
+        format!("attachment; filename=\"reservas-{date}-{date}.csv\"").as_str()
+    );
+    assert_eq!(res.headers["cache-control"], "no-store");
+    assert!(res.text.starts_with('\u{feff}'), "empieza con BOM");
+    let lines: Vec<&str> = res.text.trim_start_matches('\u{feff}').split("\r\n").collect();
+    assert_eq!(
+        lines,
+        [
+            "Fecha,Inicio,Fin,Estado,Canal,Servicio,Empleado,Cliente,Teléfono,Email,Precio,Moneda",
+            &format!(
+                "{date},09:00,10:00,Confirmada,Panel,Fútbol 7,Luis,\"'=Ruiz, \"\"El Tigre\"\"\",'+51 999 111 222,tigre@example.com,80.00,PEN"
+            ),
+            &format!("{date},10:00,11:00,Cancelada,Panel,Fútbol 7,Marta,Cliente 10:00,,,80.00,PEN"),
+            "",
+        ]
+    );
 }

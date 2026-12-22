@@ -153,6 +153,8 @@ pub struct TestResponse {
     pub status: StatusCode,
     pub headers: HeaderMap,
     pub body: Value,
+    /// Cuerpo tal cual (para respuestas que no son JSON, como un CSV).
+    pub text: String,
 }
 
 impl TestResponse {
@@ -239,7 +241,8 @@ impl Client<'_> {
         self.store_cookies(&headers);
         let bytes = res.into_body().collect().await.expect("body").to_bytes();
         let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-        TestResponse { status, headers, body }
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        TestResponse { status, headers, body, text }
     }
 
     fn store_cookies(&mut self, headers: &HeaderMap) {

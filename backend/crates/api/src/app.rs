@@ -98,6 +98,8 @@ const REQUEST_ID_HEADER: HeaderName = HeaderName::from_static("x-request-id");
         modules::dashboard::summary,
         modules::analytics::occupancy::occupancy,
         modules::analytics::customers::customers,
+        modules::analytics::comparison::comparison,
+        modules::analytics::export::bookings_csv,
         auth::handlers::tenants,
         auth::handlers::switch_tenant,
         modules::team::handlers::list_members,

@@ -128,7 +128,8 @@ fn windows_of(rows: &[WindowRow], owner: Uuid, weekday: i16) -> Vec<LocalWindow>
         .collect()
 }
 
-async fn load(
+/// Ocupación de un rango de fechas locales (lo usa también la comparación, F8.3).
+pub(crate) async fn load(
     conn: &mut PgConnection,
     tenant_id: Uuid,
     from: NaiveDate,
