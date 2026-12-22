@@ -27,6 +27,7 @@ y en cada test (`#[sqlx::test]` crea una base de datos temporal por test).
 | `20261229000001_customer_reschedule` | `tenants.customer_change_min_hours` y `customer_max_reschedules`; `bookings.customer_reschedules`; tipos de aviso `booking_rescheduled_by_customer` y `team_booking_rescheduled` |
 | `20261230000001_email_change_two_factor` | `email_change_requests`; `users.totp_secret` (cifrado), `totp_enabled_at`, `totp_last_step`; `recovery_codes`; `login_challenges` (sin RLS: identidad global) |
 | `20261231000001_billing` | `subscriptions` (una por empresa; las existentes quedan en Pro sin fin) y `subscription_events` (historial); índice `bookings (tenant_id, created_at)`; RLS con solo `SELECT, INSERT` para `reservapro_tenant` |
+| `20270101000001_plan_notices` | Tipos de aviso `plan_ending` y `plan_ended` (sin reserva: `notifications.booking_id` pasa a ser opcional); `subscriptions.ending_notice_for` y `ended_notice_for`, con `UPDATE` solo de esas columnas para `reservapro_tenant` |
 
 ### Identidad y empresas (F3.1)
 
@@ -144,6 +145,11 @@ CONSTRAINT bookings_no_overlap EXCLUDE USING gist (
   `subscription_events`, junto con `source` (`signup`, `cli`, `migration`) y una nota.
 - Para que dos peticiones simultáneas no superen un límite, las altas que cuentan para él (empleados activos
   y reservas del mes) se serializan por empresa con `pg_advisory_xact_lock`. Solo se bloquea en Free.
+
+- F6.3: `ending_notice_for` y `ended_notice_for` guardan el `pro_until` del que ya se avisó, igual que
+  `bookings.reminder_sent_for`. Al renovar, `pro_until` cambia y el aviso vuelve a tocar. El rol de las
+  peticiones solo puede actualizar esas dos columnas (`GRANT UPDATE (…)` por columna): sigue sin poder
+  cambiar el plan.
 
 ### Row Level Security
 

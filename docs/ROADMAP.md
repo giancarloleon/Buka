@@ -36,6 +36,7 @@
 - [x] **F6.2 Planes y suscripciones:** Free y Pro, 14 días de prueba de Pro al registrarse, límites de Free
   (1 empleado activo, 50 reservas al mes, sin cuentas de equipo ni recordatorios), página «Plan y facturación»
   y activación manual con `api billing` ([ADR 0006](adr/0006-planes-sin-pasarela.md)). Cobro en PEN.
-  Pendiente: pasarela de pago (probablemente Mercado Pago: Stripe no admite comercios de Perú) y avisos por
-  correo antes de que termine la prueba.
+  Pendiente: pasarela de pago (probablemente Mercado Pago: Stripe no admite comercios de Perú).
+- [x] **F6.3 Avisos del fin del plan:** correo al propietario y a los administradores 3 días antes de que
+  termine la prueba o el periodo pagado, y otro al terminar.
 - [ ] **Post-MVP:** pasarela de pago, analítica, verticales (canchas, restaurantes).

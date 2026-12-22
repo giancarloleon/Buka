@@ -4,6 +4,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F6.3 Avisos del fin del plan
+- Correo al propietario y a los administradores **3 días antes** de que termine la prueba de Pro o un
+  periodo pagado («termina en 3 días», «vence mañana»), y otro **cuando termina** («ha pasado al plan
+  Free»). El correo dice qué cambia en Free, que no se borra ningún dato, el precio, las instrucciones de pago
+  y el enlace a «Plan y facturación».
+- Un aviso por periodo: si el operador renueva Pro, vuelve a tocar al final del periodo nuevo. Si un aviso ya
+  encolado deja de proceder (Pro renovado o bajado a Free a mano), se descarta. No se avisa de periodos que
+  terminaron hace más de 7 días, ni a los negocios con Pro sin fecha de fin.
+- Usa la cola de notificaciones existente, con reintentos. `notifications.booking_id` pasa a ser opcional (solo
+  para los avisos `plan_*`).
+- 225 tests de backend y 136 de frontend.
+
 ### Added — F6.2 Planes y suscripciones (sin pasarela)
 - Planes **Free** y **Pro**. Cada negocio nuevo empieza con **14 días de prueba de Pro**. Cuando la prueba o
   el periodo pagado terminan, vuelve a Free **sin perder ningún dato**. Los negocios que ya existían quedan en
