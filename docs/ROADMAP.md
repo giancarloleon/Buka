@@ -50,7 +50,7 @@
   de las fechas ocupadas, cancelación de la serie o de una fecha, y un solo correo al cliente.
 - [x] **F8.1 Ocupación (Pro):** qué parte del horario abierto (sin bloqueos) está reservada en el periodo,
   en total, por empleado o cancha y en un mapa de calor por día de la semana y hora.
-- [ ] **F8.2 Clientes y canal (Pro):** nuevos y recurrentes, mejores clientes, no presentados y cancelaciones,
-  reservas online, desde el panel y fijas.
+- [x] **F8.2 Clientes y canal (Pro):** clientes que reservan por primera vez y los que repiten, los 10 mejores
+  clientes, y por canal (online, desde el panel o fijas) las reservas, cancelaciones, no presentados e ingresos.
 - [ ] **F8.3 Comparar y exportar (Pro):** comparación con el periodo anterior y exportación a CSV.
 - [ ] **Post-MVP:** restaurantes. Los pagos de las reservas son presenciales.

@@ -4,6 +4,19 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F8.2 Clientes y canales (plan Pro)
+- Nueva sección **Clientes y canales** en el inicio del panel, para el periodo elegido:
+  - Clientes **con reservas**, los que reservan **por primera vez** y los que **repiten** (ya tenían una reserva
+    no cancelada antes del periodo), con su porcentaje.
+  - **Mejores clientes:** los 10 con más reservas, con sus ingresos, las veces que no se presentaron y un enlace a
+    su ficha.
+  - **Por canal:** online (página pública), desde el panel y reservas fijas, con el número de reservas, el % de
+    cancelaciones y de no presentados, y los ingresos.
+- Solo en **Pro**, como la ocupación: en Free la sección invita a cambiar de plan y la API responde 402.
+- API: `GET /analytics/customers?from_date&to_date` (propietario y administradores). El canal sale de los datos
+  existentes (`series_id` y `created_by`), sin migración.
+- 253 tests de backend y 158 de frontend.
+
 ### Added — F8.1 Ocupación (plan Pro)
 - Nueva sección **Ocupación** en el inicio del panel, para el periodo elegido: porcentaje del horario abierto que
   está reservado («90 h reservadas de 1395 h abiertas»), una barra por empleado o cancha y un **mapa de calor**
