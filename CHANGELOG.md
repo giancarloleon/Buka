@@ -4,6 +4,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F7.3 Varias horas en una reserva online
+- El cliente puede marcar **varias horas el mismo día**, por ejemplo 18:00 y 19:00, hasta el máximo del
+  negocio: «Horas por reserva online» en Configuración, de 1 a 4. Por defecto son 2 en canchas y 1 en
+  barberías y peluquerías.
+- Se crean como reservas separadas **en una sola operación** (todas o ninguna), para el mismo cliente y, si no
+  se eligió cancha, en la misma cancha que la primera hora cuando está libre. Cada hora conserva el precio de
+  su franja y su propio enlace para gestionarla.
+- La barra del resumen muestra «17:00 y 18:00 · 2 × 60 min» y el total; la confirmación, una tarjeta por hora.
+- API: `extra_starts_at` en la reserva pública, `also` en la respuesta y `max_public_slots` en el negocio.
+
 ### Added — F7.2 Tarifas por franja
 - Cada servicio o modalidad puede tener **franjas con precio propio** por día y hora de inicio, por ejemplo de
   lunes a viernes de 18:00 a 23:00 a S/ 90, o sábado y domingo a S/ 90. Fuera de las franjas se cobra el precio

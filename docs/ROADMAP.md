@@ -44,5 +44,7 @@
   gestiona todas las reservas y aviso de pago en el local para todos los negocios.
 - [x] **F7.2 Tarifas por franja:** precio por día y hora de inicio para cada servicio o modalidad, visible en
   cada hora libre y congelado en la reserva.
-- [ ] **F7.3** Varias horas en una reserva online · **F7.4** Reservas fijas.
+- [x] **F7.3 Varias horas en una reserva online:** el cliente elige hasta `max_public_slots` horas el mismo
+  día (2 por defecto en canchas), que se crean juntas en la misma cancha si está libre.
+- [ ] **F7.4** Reservas fijas.
 - [ ] **Post-MVP:** analítica, restaurantes. Los pagos de las reservas son presenciales.

@@ -30,6 +30,7 @@ y en cada test (`#[sqlx::test]` crea una base de datos temporal por test).
 | `20270101000001_plan_notices` | Tipos de aviso `plan_ending` y `plan_ended` (sin reserva: `notifications.booking_id` pasa a ser opcional); `subscriptions.ending_notice_for` y `ended_notice_for`, con `UPDATE` solo de esas columnas para `reservapro_tenant` |
 | `20270102000001_sports_courts` | Tipo de negocio `sports_court` |
 | `20270103000001_service_rates` | `service_rates`: tarifas por franja (día, hora de inicio, precio) por servicio, sin solapes por día (EXCLUDE); RLS |
+| `20270104000001_multi_slot_bookings` | `tenants.max_public_slots` (1–4; 2 en canchas) |
 
 ### Identidad y empresas (F3.1)
 

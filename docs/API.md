@@ -197,7 +197,7 @@ también exigen el token CSRF (la SPA lo gestiona sola).
 | GET | `/public/{slug}` | lectura (60, ≈2/s) | Negocio, servicios activos con empleados (con `min_price_cents`/`max_price_cents` según sus tarifas), nombres de empleados y `opening_hours` (horario semanal de la sucursal principal: `weekday`, `opens_at`, `closes_at`) |
 | GET | `/public/{slug}/availability?service_id&date&employee_id` | lectura | Horas libres para clientes |
 | GET | `/public/{slug}/availability/days?service_id&from&days&employee_id` | lectura | `{ available: [fechas] }`: días con alguna hora libre, de `from` durante `days` (1 a 14, por defecto 14) |
-| POST | `/public/{slug}/bookings` | escritura (5, ≈5/min) | Reserva del cliente; devuelve `manage_token` |
+| POST | `/public/{slug}/bookings` | escritura (5, ≈5/min) | Reserva del cliente; devuelve `manage_token`. Con `extra_starts_at` (hasta `business.max_public_slots` horas en total) crea varias reservas a la vez, todas o ninguna, y devuelve las demás en `also`, cada una con su `manage_token` |
 | GET | `/public/{slug}/bookings/{id}?token=` | lectura | Ver la reserva con el token de su enlace |
 | POST | `/public/{slug}/bookings/{id}/cancel` | escritura | `{ token }`; cancela dentro del plazo del negocio |
 | POST | `/public/{slug}/bookings/{id}/reschedule` | escritura | `{ token, starts_at, employee_id? }`; cambia la hora dentro del plazo y del número de cambios |
