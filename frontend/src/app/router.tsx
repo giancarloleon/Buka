@@ -68,6 +68,12 @@ const pages: RouteObject[] = [
             }),
           },
           {
+            path: 'billing',
+            lazy: async () => ({
+              Component: (await import('@/features/billing/pages/BillingPage')).BillingPage,
+            }),
+          },
+          {
             path: 'calendar',
             lazy: async () => ({
               Component: (await import('@/features/calendar/WeekCalendarPage')).WeekCalendarPage,

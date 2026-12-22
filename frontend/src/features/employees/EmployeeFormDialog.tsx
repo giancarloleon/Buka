@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { FormAlert } from '@/features/auth/components/FormAlert'
+import { PlanLimitLink } from '@/features/billing/PlanLimitLink'
 import type { Service } from '@/features/services/api'
 import { applyServerErrors } from '@/shared/forms/server-errors'
 import { type Employee, useSaveEmployee } from './api'
@@ -71,6 +72,7 @@ function EmployeeForm({
 }: Omit<Props, 'open' | 'onOpenChange'> & { onDone: () => void }) {
   const save = useSaveEmployee()
   const [formError, setFormError] = useState<string | null>(null)
+  const [submitError, setSubmitError] = useState<unknown>(null)
   const {
     register,
     handleSubmit,
@@ -95,13 +97,16 @@ function EmployeeForm({
       toast.success(employee ? 'Empleado actualizado' : 'Empleado añadido')
       onDone()
     } catch (error) {
+      setSubmitError(error)
       setFormError(applyServerErrors(error, setError, ['display_name', 'email', 'phone', 'service_ids']))
     }
   })
 
   return (
     <form onSubmit={onSubmit} noValidate className="grid gap-4">
-      <FormAlert message={formError} />
+      <FormAlert message={formError}>
+        <PlanLimitLink error={submitError} />
+      </FormAlert>
       <FormField label="Nombre visible" error={errors.display_name?.message}>
         <Input placeholder="Luis" {...register('display_name')} />
       </FormField>

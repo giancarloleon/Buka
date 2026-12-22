@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { useMe } from '@/features/auth/api'
+import { PlanLimitLink } from '@/features/billing/PlanLimitLink'
 import { useCustomers } from '@/features/customers/api'
 import { useEmployees } from '@/features/employees/api'
 import { useServices } from '@/features/services/api'
@@ -58,6 +59,7 @@ function NewBookingForm({ initialDate, onDone }: { initialDate: string; onDone: 
   const [notes, setNotes] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
+  const [submitError, setSubmitError] = useState<unknown>(null)
   const { data: customers = [] } = useCustomers(search)
 
   const selectedService = services.find((s) => s.id === (serviceId || bookable[0]?.id))
@@ -88,6 +90,7 @@ function NewBookingForm({ initialDate, onDone }: { initialDate: string; onDone: 
       toast.success('Reserva creada')
       onDone()
     } catch (error) {
+      setSubmitError(error)
       if (error instanceof ApiError && error.fields.length > 0) {
         setErrors(Object.fromEntries(error.fields.map((f) => [f.field, f.message])))
         setFormError(error.status === 409 ? error.message : null)
@@ -105,7 +108,9 @@ function NewBookingForm({ initialDate, onDone }: { initialDate: string; onDone: 
 
   return (
     <form onSubmit={onSubmit} noValidate className="grid gap-4">
-      <FormAlert message={formError} />
+      <FormAlert message={formError}>
+        <PlanLimitLink error={submitError} />
+      </FormAlert>
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label="Servicio" error={errors.service_id}>
           <NativeSelect

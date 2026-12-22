@@ -2,17 +2,21 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Mail, Trash2, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { FormField } from '@/components/form-field'
 import { NativeSelect } from '@/components/native-select'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { useMe } from '@/features/auth/api'
 import { FormAlert } from '@/features/auth/components/FormAlert'
+import { useBilling } from '@/features/billing/api'
+import { PlanLimitLink } from '@/features/billing/PlanLimitLink'
 import { useEmployees } from '@/features/employees/api'
 import { ApiError } from '@/shared/api/client'
 import { applyServerErrors } from '@/shared/forms/server-errors'
@@ -163,6 +167,9 @@ function InviteCard({ canInviteAdmins }: { canInviteAdmins: boolean }) {
   const invite = useInvite()
   const { data: employees = [] } = useEmployees()
   const [formError, setFormError] = useState<string | null>(null)
+  const [submitError, setSubmitError] = useState<unknown>(null)
+  const { data: billing } = useBilling()
+  const noTeamAccounts = billing ? !billing.limits.team_accounts : false
   const unlinked = employees.filter((e) => e.user_id === null)
   const {
     register,
@@ -182,6 +189,7 @@ function InviteCard({ canInviteAdmins }: { canInviteAdmins: boolean }) {
       toast.success(`Invitación enviada a ${email}`)
       reset({ email: '', role: 'employee', employee_id: '' })
     } catch (error) {
+      setSubmitError(error)
       setFormError(applyServerErrors(error, setError, ['email', 'role', 'employee_id']))
     }
   })
@@ -196,7 +204,23 @@ function InviteCard({ canInviteAdmins }: { canInviteAdmins: boolean }) {
       </CardHeader>
       <CardContent>
         <form onSubmit={onSubmit} noValidate className="grid gap-4">
-          <FormAlert message={formError} />
+          {noTeamAccounts && (
+            <Alert>
+              <AlertDescription>
+                El plan Free no incluye cuentas para tu equipo. Los miembros actuales siguen entrando con
+                normalidad.
+                <Link
+                  to="/app/billing"
+                  className="font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  Ver planes
+                </Link>
+              </AlertDescription>
+            </Alert>
+          )}
+          <FormAlert message={formError}>
+            <PlanLimitLink error={submitError} />
+          </FormAlert>
           <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
             <FormField label="Email" error={errors.email?.message}>
               <Input type="email" autoComplete="off" {...register('email')} />

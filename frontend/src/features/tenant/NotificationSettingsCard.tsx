@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Controller, useForm, useWatch } from 'react-hook-form'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { FormField } from '@/components/form-field'
@@ -8,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { useBilling } from '@/features/billing/api'
 import { applyServerErrors } from '@/shared/forms/server-errors'
 import { type Tenant, useUpdateTenant } from './api'
 
@@ -37,6 +39,9 @@ function toForm(tenant: Tenant): FormInput {
 
 export function NotificationSettingsCard({ tenant, canEdit }: { tenant: Tenant; canEdit: boolean }) {
   const update = useUpdateTenant()
+  // Solo quien puede editar ve el plan (la API lo reserva a propietario y administradores).
+  const { data: billing } = useBilling(canEdit)
+  const noReminders = billing ? !billing.limits.reminders : false
   const {
     register,
     handleSubmit,
@@ -92,6 +97,17 @@ export function NotificationSettingsCard({ tenant, canEdit }: { tenant: Tenant; 
                   <p className="text-xs text-muted-foreground">
                     Incluye el enlace para cancelar si no puede venir, así el hueco queda libre.
                   </p>
+                  {noReminders && (
+                    <p className="text-xs text-muted-foreground">
+                      Tu plan actual no envía recordatorios: son parte de Pro.{' '}
+                      <Link
+                        to="/app/billing"
+                        className="font-medium text-primary underline-offset-4 hover:underline"
+                      >
+                        Ver planes
+                      </Link>
+                    </p>
+                  )}
                 </div>
               </div>
             )}

@@ -3,6 +3,7 @@ import {
   CalendarRange,
   CircleUser,
   Contact,
+  CreditCard,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -21,6 +22,7 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useCanManage, useLogout, useMe, useSwitchTenant, useTenants } from '@/features/auth/api'
 import { VerifyEmailBanner } from '@/features/auth/components/VerifyEmailBanner'
+import { PlanBanner } from '@/features/billing/PlanBanner'
 
 const roleLabels = { owner: 'Propietario', admin: 'Administrador', employee: 'Empleado' } as const
 
@@ -33,6 +35,7 @@ const navItems = [
   { to: '/app/employees', label: 'Empleados', icon: Users, end: false },
   { to: '/app/team', label: 'Equipo', icon: UserCog, end: false, managersOnly: true },
   { to: '/app/settings', label: 'Configuración', icon: Settings, end: false },
+  { to: '/app/billing', label: 'Plan', icon: CreditCard, end: false, managersOnly: true },
   { to: '/app/account', label: 'Mi cuenta', icon: CircleUser, end: false },
 ]
 
@@ -129,6 +132,7 @@ export function AppLayout() {
         </nav>
       </header>
       <VerifyEmailBanner />
+      <PlanBanner />
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="left" className="w-72">
