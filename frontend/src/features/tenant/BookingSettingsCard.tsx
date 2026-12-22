@@ -61,6 +61,7 @@ const schema = z.object({
   require_booking_approval: z.boolean(),
   customer_change_min_hours: z.coerce.number<string>(),
   customer_max_reschedules: z.coerce.number<string>(),
+  max_public_slots: z.coerce.number<string>().int().min(1).max(4),
 })
 type FormInput = z.input<typeof schema>
 type FormOutput = z.output<typeof schema>
@@ -83,6 +84,7 @@ export function BookingSettingsCard({ tenant, canEdit }: { tenant: Tenant; canEd
       require_booking_approval: tenant.require_booking_approval,
       customer_change_min_hours: String(tenant.customer_change_min_hours),
       customer_max_reschedules: String(tenant.customer_max_reschedules),
+      max_public_slots: String(tenant.max_public_slots),
     },
   })
 
@@ -96,6 +98,7 @@ export function BookingSettingsCard({ tenant, canEdit }: { tenant: Tenant; canEd
         require_booking_approval: saved.require_booking_approval,
         customer_change_min_hours: String(saved.customer_change_min_hours),
         customer_max_reschedules: String(saved.customer_max_reschedules),
+        max_public_slots: String(saved.max_public_slots),
       })
       toast.success('Configuración de reservas guardada')
     } catch (error) {
@@ -105,6 +108,7 @@ export function BookingSettingsCard({ tenant, canEdit }: { tenant: Tenant; canEd
         'max_advance_days',
         'customer_change_min_hours',
         'customer_max_reschedules',
+        'max_public_slots',
       ])
       if (message) toast.error(message)
     }
@@ -185,6 +189,19 @@ export function BookingSettingsCard({ tenant, canEdit }: { tenant: Tenant; canEd
                 {rescheduleOptions.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
+                  </option>
+                ))}
+              </NativeSelect>
+            </FormField>
+            <FormField
+              label="Horas por reserva online"
+              error={errors.max_public_slots?.message}
+              hint="Cuántas horas seguidas o sueltas puede elegir el cliente de una vez (p. ej. 18:00 y 19:00)."
+            >
+              <NativeSelect defaultValue={String(tenant.max_public_slots)} {...register('max_public_slots')}>
+                {[1, 2, 3, 4].map((n) => (
+                  <option key={n} value={n}>
+                    {n === 1 ? '1 hora' : `Hasta ${n} horas`}
                   </option>
                 ))}
               </NativeSelect>

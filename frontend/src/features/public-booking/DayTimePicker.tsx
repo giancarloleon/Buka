@@ -22,6 +22,8 @@ export type DayTimePickerProps = {
   onTime: (time: string) => void
   /** Con tarifas por franja: moneda para mostrar el precio de cada hora. */
   priceCurrency?: string
+  /** Varias horas el mismo día (F7.3): las elegidas, el máximo y el aviso de cambio. */
+  multiple?: { values: string[]; max: number; onChange: (times: string[]) => void }
 }
 
 const PAGE = 7
@@ -57,6 +59,7 @@ export function DayTimePicker({
   onDate,
   onTime,
   priceCurrency,
+  multiple,
 }: DayTimePickerProps) {
   const today = todayIn(timezone)
   const lastDay = addDays(today, maxDays)
@@ -94,8 +97,9 @@ export function DayTimePicker({
   const dateInPage = date >= pageStart && date <= pageEnd
   useEffect(() => {
     const first = dayData?.available[0]
-    if (dayData && dateInPage && !dayData.available.includes(date) && first && !time) onDate(first)
-  }, [dayData, dateInPage, date, time, onDate])
+    const chosen = Boolean(time) || (multiple?.values.length ?? 0) > 0
+    if (dayData && dateInPage && !dayData.available.includes(date) && first && !chosen) onDate(first)
+  }, [dayData, dateInPage, date, time, multiple, onDate])
 
   const goTo = (start: string) => {
     setPageStart(start)
@@ -169,6 +173,11 @@ export function DayTimePicker({
       </div>
 
       <div aria-live="polite" aria-busy={isFetching} className="grid gap-4">
+        {multiple && multiple.max > 1 && times.length > 0 && (
+          <p className="text-sm text-muted-foreground">
+            Puedes elegir hasta {multiple.max} horas el mismo día (por ejemplo, 18:00 y 19:00).
+          </p>
+        )}
         {available && available.size === 0 ? (
           <div className="grid justify-items-start gap-2 text-sm text-muted-foreground">
             <p>No quedan horas libres esta semana.</p>
@@ -198,6 +207,7 @@ export function DayTimePicker({
                   label={`Horas libres ${part.label.toLowerCase()}`}
                   size="lg"
                   prices={prices}
+                  multiple={multiple}
                 />
               </div>
             )

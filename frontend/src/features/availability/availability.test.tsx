@@ -181,6 +181,7 @@ describe('configuración de reservas', () => {
       require_booking_approval: false,
       customer_change_min_hours: 0,
       customer_max_reschedules: 2,
+      max_public_slots: 1,
     })
   })
 })

@@ -244,3 +244,98 @@ describe('tarifas por franja', () => {
     expect(screen.getByText(/Fútbol 5 · 90,00/)).toBeInTheDocument()
   })
 })
+
+describe('varias horas en una reserva online', () => {
+  it('elige 17:00 y 18:00, suma el total y confirma con un enlace por hora', async () => {
+    // Fecha lejana (hora de Lima = UTC-5): siempre en el futuro.
+    const at = (h: number) => new Date(Date.UTC(2030, 0, 1, h + 5)).toISOString()
+    const view = (id: string, h: number, price: number) => ({
+      id,
+      status: 'confirmed',
+      service_id: 's1',
+      employee_id: 'c1',
+      starts_at: at(h),
+      ends_at: at(h + 1),
+      timezone: 'America/Lima',
+      business_name: 'Canchas El Golazo',
+      service_name: 'Fútbol 5',
+      employee_name: 'Cancha 1',
+      customer_name: 'Los Tigres',
+      price_cents: price,
+      currency: 'PEN',
+      can_cancel: true,
+      can_reschedule: true,
+      changes_until: null,
+      reschedules_left: 2,
+    })
+    const calls = mockApi({
+      'GET /api/v1/public/golazo': {
+        status: 200,
+        body: {
+          business: {
+            name: 'Canchas El Golazo',
+            slug: 'golazo',
+            business_type: 'sports_court',
+            timezone: 'America/Lima',
+            currency: 'PEN',
+            max_advance_days: 30,
+            address: null,
+            phone: null,
+            max_public_slots: 2,
+          },
+          services: [{ ...futbol5, employee_ids: ['c1'], min_price_cents: 8000, max_price_cents: 9000 }],
+          employees: [{ id: 'c1', display_name: 'Cancha 1' }],
+          opening_hours: [],
+        },
+      },
+      'GET /api/v1/public/golazo/availability': {
+        status: 200,
+        body: {
+          date: '2030-01-01',
+          timezone: 'America/Lima',
+          slots: [
+            [17, 8000],
+            [18, 9000],
+            [19, 9000],
+          ].map(([h = 0, price]) => ({
+            starts_at: at(h),
+            ends_at: at(h + 1),
+            employee_ids: ['c1'],
+            price_cents: price,
+          })),
+        },
+      },
+      'POST /api/v1/public/golazo/bookings': {
+        status: 201,
+        body: {
+          ...view('b1', 17, 8000),
+          manage_token: 'tok-1',
+          also: [{ ...view('b2', 18, 9000), manage_token: 'tok-2' }],
+        },
+      },
+    })
+    renderApp('/b/golazo')
+    await userEvent.click(await screen.findByRole('button', { name: /Fútbol 5/ }))
+    expect(await screen.findByText(/Puedes elegir hasta 2 horas/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('checkbox', { name: /^17:00/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /^18:00/ }))
+    // Con el máximo elegido, la tercera no se puede marcar.
+    expect(screen.getByRole('checkbox', { name: /^19:00/ })).toBeDisabled()
+    expect(screen.getByText(/17:00 y 18:00 · 2 × 60 min/)).toBeInTheDocument()
+    expect(screen.getByText(/Fútbol 5 · 170,00/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Continuar' }))
+    await userEvent.type(await screen.findByLabelText('Nombre y apellidos'), 'Los Tigres')
+    await userEvent.type(screen.getByLabelText('Teléfono'), '+51 999 111 222')
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar reserva' }))
+
+    expect(await screen.findByText('Total')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Gestionar la reserva de las 18:00' })).toHaveAttribute(
+      'href',
+      '/b/golazo/reserva/b2?token=tok-2',
+    )
+    const post = calls.find((c) => c.method === 'POST')?.body as Record<string, unknown> | undefined
+    expect(post?.extra_starts_at).toEqual([expect.stringMatching(/T18:00$/)])
+    expect(post?.starts_at).toMatch(/T17:00$/)
+  })
+})

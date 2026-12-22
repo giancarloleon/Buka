@@ -12,6 +12,8 @@ const profileSchema = z.object({
     max_advance_days: z.number().int(),
     address: z.string().nullable(),
     phone: z.string().nullable(),
+    /** Horas que el cliente puede elegir en una misma reserva (F7.3). */
+    max_public_slots: z.number().int().default(1),
   }),
   services: z.array(
     z.object({
@@ -71,7 +73,9 @@ export const publicBookingSchema = z.object({
 })
 export type PublicBooking = z.infer<typeof publicBookingSchema>
 
-const createdSchema = publicBookingSchema.extend({ manage_token: z.string() })
+const linkSchema = publicBookingSchema.extend({ manage_token: z.string() })
+/** La primera hora y, en `also`, las demás reservadas a la vez (cada una con su enlace). */
+const createdSchema = linkSchema.extend({ also: z.array(linkSchema).default([]) })
 export type PublicBookingCreated = z.infer<typeof createdSchema>
 
 const base = (slug: string) => `/api/v1/public/${encodeURIComponent(slug)}`
@@ -127,6 +131,8 @@ export type PublicBookingInput = {
   employee_id?: string
   /** Hora local del negocio, "2027-01-04T09:30". */
   starts_at: string
+  /** Horas adicionales del mismo servicio (hasta `max_public_slots` en total). */
+  extra_starts_at?: string[]
   customer: { full_name: string; phone: string; email: string }
   notes?: string
 }

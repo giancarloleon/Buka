@@ -70,7 +70,11 @@ function BookingFlow({ slug, profile }: { slug: string; profile: PublicProfile }
   const [serviceId, setServiceId] = useState('')
   const [employeeId, setEmployeeId] = useState('') // '' = cualquiera
   const [date, setDate] = useState(() => todayIn(business.timezone))
-  const [time, setTime] = useState('')
+  // Horas elegidas el mismo día (varias si el negocio lo permite, F7.3), en orden.
+  const [times, setTimes] = useState<string[]>([])
+  const time = times[0] ?? ''
+  const setTime = (t: string) => setTimes(t ? [t] : [])
+  const maxSlots = Math.max(1, business.max_public_slots)
   // Precio de la hora elegida (con tarifas por franja puede no ser el base).
   const [slotPrice, setSlotPrice] = useState<number | null>(null)
   const [created, setCreated] = useState<PublicBookingCreated | null>(null)
@@ -226,6 +230,8 @@ function BookingFlow({ slug, profile }: { slug: string; profile: PublicProfile }
             setTime('')
           }}
           onTime={setTime}
+          {...(maxSlots > 1 ? { multiple: { values: times, max: maxSlots, onChange: setTimes } } : {})}
+          times={times}
           priceCurrency={hasRates(service) ? business.currency : undefined}
           onNext={(price) => {
             setSlotPrice(price)
@@ -244,11 +250,12 @@ function BookingFlow({ slug, profile }: { slug: string; profile: PublicProfile }
       {step === 'details' && service && time && (
         <DetailsStep
           slug={slug}
-          summary={`${service.name} · ${employeeName} · ${longDate(date)}, ${time} · ${formatMoney(slotPrice ?? service.price_cents, business.currency)}`}
+          summary={`${service.name} · ${employeeName} · ${longDate(date)}, ${joinTimes(times)} · ${formatMoney(slotPrice ?? service.price_cents, business.currency)}`}
           input={{
             service_id: service.id,
             ...(employeeId ? { employee_id: employeeId } : {}),
             starts_at: `${date}T${time}`,
+            ...(times.length > 1 ? { extra_starts_at: times.slice(1).map((t) => `${date}T${t}`) } : {}),
           }}
           onBooked={setCreated}
           onSlotTaken={() => {
@@ -276,20 +283,31 @@ function hasRates(s: PublicService) {
   return (s.min_price_cents ?? s.price_cents) !== (s.max_price_cents ?? s.price_cents)
 }
 
+/** «18:00», «18:00 y 19:00», «17:00, 18:00 y 19:00». */
+function joinTimes(times: string[]) {
+  return times.length <= 1
+    ? (times[0] ?? '')
+    : `${times.slice(0, -1).join(', ')} y ${times[times.length - 1]}`
+}
+
 type TimeStepProps = DayTimePickerProps & {
+  /** Todas las horas elegidas (la primera es `time`). */
+  times: string[]
   onNext: (priceCents: number) => void
   summary: { service: string; basePrice: number; currency: string; minutes: number; employee: string }
 }
 
-function TimeStep({ onNext, summary, ...picker }: TimeStepProps) {
+function TimeStep({ onNext, summary, times, ...picker }: TimeStepProps) {
   // Misma consulta que el selector (la caché la comparte): precio de la hora elegida.
   const { data } = usePublicAvailability(picker.slug, {
     serviceId: picker.serviceId,
     date: picker.date,
     ...(picker.employeeId ? { employeeId: picker.employeeId } : {}),
   })
-  const slot = data?.slots.find((s) => formatTime(s.starts_at, data.timezone) === picker.time)
-  const price = (picker.time ? slot?.price_cents : undefined) ?? summary.basePrice
+  // Total de las horas elegidas, cada una con el precio de su franja.
+  const priceOf = (t: string) =>
+    data?.slots.find((s) => formatTime(s.starts_at, data.timezone) === t)?.price_cents ?? summary.basePrice
+  const price = times.length > 0 ? times.reduce((sum, t) => sum + priceOf(t), 0) : summary.basePrice
   return (
     // En el móvil la barra del resumen queda fija abajo: hueco para que no tape las horas.
     <section aria-labelledby="step-time" className="grid gap-4 pb-28 sm:pb-0">
@@ -304,12 +322,12 @@ function TimeStep({ onNext, summary, ...picker }: TimeStepProps) {
               {summary.service} · {formatMoney(price, summary.currency)}
             </p>
             <p className="truncate text-muted-foreground">
-              {picker.time
-                ? `${longDate(picker.date)}, ${picker.time} · ${summary.minutes} min`
+              {times.length > 0
+                ? `${longDate(picker.date)}, ${joinTimes(times)} · ${times.length > 1 ? `${times.length} × ` : ''}${summary.minutes} min`
                 : `${summary.employee} · elige una hora`}
             </p>
           </div>
-          <Button disabled={!picker.time} onClick={() => onNext(price)}>
+          <Button disabled={times.length === 0} onClick={() => onNext(price)}>
             Continuar
           </Button>
         </div>
@@ -411,8 +429,9 @@ function Confirmation({
   booking: PublicBookingCreated
   vocabulary: Vocabulary
 }) {
-  const pending = booking.status === 'pending'
-  const link = manageLink(slug, booking.id, booking.manage_token)
+  const all = [booking, ...booking.also]
+  const pending = all.some((b) => b.status === 'pending')
+  const total = all.reduce((sum, b) => sum + b.price_cents, 0)
   return (
     <section aria-labelledby="confirmation" className="grid gap-4">
       <div className="grid justify-items-center gap-2 text-center">
@@ -429,31 +448,57 @@ function Confirmation({
           <p className="text-sm text-muted-foreground">El negocio confirmará tu reserva en breve.</p>
         )}
       </div>
-      <dl className="grid gap-2 rounded-xl border bg-card p-4 text-sm">
-        <div className="flex justify-between gap-4">
-          <dt className="text-muted-foreground">{v.Service}</dt>
-          <dd className="font-medium">{booking.service_name}</dd>
-        </div>
-        <div className="flex justify-between gap-4">
-          <dt className="text-muted-foreground">{v.whoStep}</dt>
-          <dd className="font-medium">{booking.employee_name}</dd>
-        </div>
-        <div className="flex justify-between gap-4">
-          <dt className="text-muted-foreground">Cuándo</dt>
-          <dd className="font-medium">{formatDateTime(booking.starts_at, booking.timezone)}</dd>
-        </div>
-        <div className="flex justify-between gap-4">
-          <dt className="text-muted-foreground">Precio</dt>
-          <dd className="font-medium">{formatMoney(booking.price_cents, booking.currency)}</dd>
-        </div>
-      </dl>
+      {all.map((b) => (
+        <dl key={b.id} className="grid gap-2 rounded-xl border bg-card p-4 text-sm">
+          <div className="flex justify-between gap-4">
+            <dt className="text-muted-foreground">{v.Service}</dt>
+            <dd className="font-medium">{b.service_name}</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-muted-foreground">{v.whoStep}</dt>
+            <dd className="font-medium">{b.employee_name}</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-muted-foreground">Cuándo</dt>
+            <dd className="font-medium">{formatDateTime(b.starts_at, b.timezone)}</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-muted-foreground">Precio</dt>
+            <dd className="font-medium">{formatMoney(b.price_cents, b.currency)}</dd>
+          </div>
+          {all.length > 1 && (
+            <Link
+              to={manageLink(slug, b.id, b.manage_token)}
+              className="justify-self-start font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Gestionar la reserva de las {formatTime(b.starts_at, b.timezone)}
+            </Link>
+          )}
+        </dl>
+      ))}
+      {all.length > 1 && (
+        <p className="flex justify-between rounded-xl border bg-card px-4 py-3 text-sm font-medium">
+          <span>Total</span>
+          <span className="tabular-nums">{formatMoney(total, booking.currency)}</span>
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">El pago se hace en el local.</p>
-      <p className="text-sm text-muted-foreground">
-        Guarda este enlace para ver o cancelar tu reserva:{' '}
-        <Link to={link} className="font-medium text-primary underline-offset-4 hover:underline">
-          gestionar mi reserva
-        </Link>
-      </p>
+      {all.length === 1 ? (
+        <p className="text-sm text-muted-foreground">
+          Guarda este enlace para ver o cancelar tu reserva:{' '}
+          <Link
+            to={manageLink(slug, booking.id, booking.manage_token)}
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            gestionar mi reserva
+          </Link>
+        </p>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Cada hora tiene su propio enlace para verla, cambiarla o cancelarla. También te llegan por email si
+          lo dejaste.
+        </p>
+      )}
     </section>
   )
 }

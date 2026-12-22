@@ -19,6 +19,8 @@ export const tenantSchema = z.object({
   notify_team: z.boolean(),
   customer_change_min_hours: z.number().int(),
   customer_max_reschedules: z.number().int(),
+  /** Horas que el cliente puede elegir en una reserva online (1 a 4). */
+  max_public_slots: z.number().int().default(1),
   created_at: z.string(),
   updated_at: z.string(),
 })
@@ -48,6 +50,7 @@ export type TenantUpdate = Partial<
     | 'notify_team'
     | 'customer_change_min_hours'
     | 'customer_max_reschedules'
+    | 'max_public_slots'
   >
 >
 
