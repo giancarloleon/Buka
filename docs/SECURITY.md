@@ -99,6 +99,15 @@ Tests: `tenants.rs::admin_can_update_but_employee_cannot`, `revoking_membership_
   Test: `team_data_is_isolated_per_tenant`.
 - Retirar a un miembro quita su acceso al instante (el rol se lee en cada petición).
 
+## Planes (F6.2, [ADR 0006](adr/0006-planes-sin-pasarela.md))
+- Los límites se comprueban en el backend, en la misma transacción que crea el recurso. Ocultar botones en el
+  frontend es solo una ayuda. Tests en `tests/billing.rs`.
+- El rol `reservapro_tenant` solo puede leer el plan y crearlo al registrarse, nunca cambiarlo. Cambiar el
+  plan es una acción del operador desde el servidor (`api billing`), sin endpoint web ni superadministrador
+  que atacar. Test: `plans_are_isolated_per_business`.
+- `GET /billing` (precio e instrucciones de pago) es solo para propietario y administradores (`BillingRead`).
+- La página pública no revela el plan del negocio a sus clientes.
+
 ## Indicadores
 Los indicadores incluyen ingresos: permiso `ReportsRead`, solo propietario y administradores.
 Test: `summary_permissions_validation_and_isolation`.

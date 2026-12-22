@@ -33,4 +33,9 @@
   copias diarias de PostgreSQL con prueba de restauración en la CI, imágenes en GHCR por cada tag `v*` y el
   frontend listo para Vercel (modo B). Guía en [DEPLOYMENT](DEPLOYMENT.md).
   Pendiente: monitorización externa y varias réplicas de la API cuando haga falta.
-- [ ] **Post-MVP:** suscripciones y pagos, analítica, verticales (canchas, restaurantes).
+- [x] **F6.2 Planes y suscripciones:** Free y Pro, 14 días de prueba de Pro al registrarse, límites de Free
+  (1 empleado activo, 50 reservas al mes, sin cuentas de equipo ni recordatorios), página «Plan y facturación»
+  y activación manual con `api billing` ([ADR 0006](adr/0006-planes-sin-pasarela.md)). Cobro en PEN.
+  Pendiente: pasarela de pago (probablemente Mercado Pago: Stripe no admite comercios de Perú) y avisos por
+  correo antes de que termine la prueba.
+- [ ] **Post-MVP:** pasarela de pago, analítica, verticales (canchas, restaurantes).

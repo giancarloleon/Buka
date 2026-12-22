@@ -4,6 +4,31 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F6.2 Planes y suscripciones (sin pasarela)
+- Planes **Free** y **Pro**. Cada negocio nuevo empieza con **14 días de prueba de Pro**. Cuando la prueba o
+  el periodo pagado terminan, vuelve a Free **sin perder ningún dato**. Los negocios que ya existían quedan en
+  Pro sin fecha de fin.
+- Límites de Free, aplicados en el backend al **crear**:
+  - 1 empleado activo.
+  - 50 reservas por mes natural, en la zona horaria del negocio, sumando panel y página pública.
+  - Sin cuentas de equipo: no se pueden enviar invitaciones ni aceptar las que se enviaron durante la prueba.
+  - Sin recordatorios.
+
+  Lo que ya existe se sigue gestionando con normalidad. La API responde **402 `plan_limit`**. La página
+  pública responde 409 con un mensaje que no menciona el plan del negocio.
+- `GET /api/v1/billing` (permiso nuevo `BillingRead`, solo propietario y administradores): estado, días de
+  prueba, uso del mes, comparación de límites, precio e instrucciones de pago.
+- Subcomando del operador para consultar el plan, activar Pro por meses o volver a Free:
+  `api billing status|activate|downgrade --tenant <slug>`. Los meses pagados empiezan cuando termina el
+  periodo vigente. El historial queda en `subscription_events`.
+- Frontend:
+  - Página «Plan y facturación» con el uso, la comparación de planes y cómo pagar.
+  - Aviso en el panel cuando quedan 3 días o menos de prueba, o cuando ya terminó.
+  - Enlace «Ver planes» junto a los errores de límite.
+  - Avisos en Equipo y en Notificaciones cuando el negocio está en Free.
+- Variables `TRIAL_DAYS`, `PRO_PRICE_CENTS`, `BILLING_CURRENCY` (PEN) y `BILLING_PAYMENT_INSTRUCTIONS`.
+- ADR 0006. 218 tests de backend y 136 de frontend.
+
 ### Added — F6.1 Despliegue
 - `deploy/compose.prod.yml`: Caddy, API, PostgreSQL y copias de seguridad en un servidor con Docker. Los
   contenedores son de solo lectura, sin capacidades extra y con healthchecks; la base de datos va en una red

@@ -29,6 +29,7 @@ Este archivo resume las convenciones.
 |---|---|
 | 400 | `bad_request` |
 | 401 | `unauthorized` (sin sesión válida) · `invalid_credentials` (login) |
+| 402 | `plan_limit`: la acción supera un límite del plan Free (el mensaje lo explica) |
 | 403 | `forbidden` (sin permiso o sin empresa) · `csrf_invalid` |
 | 404 | `not_found` |
 | 408 | timeout de la petición |
@@ -68,6 +69,7 @@ Este archivo resume las convenciones.
 | POST | `/api/v1/auth/sessions/revoke-others` | sesión | Cierra todas las sesiones propias menos la actual (204) |
 | GET | `/api/v1/tenant` | cualquier rol | Perfil de la empresa activa |
 | PATCH | `/api/v1/tenant` | owner, admin | Actualiza nombre, zona, moneda, configuración de reservas (`slot_interval_minutes`, `min_advance_minutes`, `max_advance_days`, `require_booking_approval`) y de avisos (`reminders_enabled`, `reminder_hours_before` de 1 a 72, `notify_team`) y de cambios del cliente (`customer_change_min_hours` de 0 a 168, `customer_max_reschedules` de 0 a 10) |
+| GET | `/api/v1/billing` | owner, admin | Plan efectivo (`free`/`pro`), `status` (`trialing`, `active`, `expired`, `free`), `pro_until`, `trial_days_left`, `limits`, `free_limits`, `pro_limits`, `usage` (`active_employees`, `bookings_this_month`), `pro_price` y `payment_instructions` |
 | GET | `/api/v1/branches` | cualquier rol | Sucursales (el registro crea la principal) |
 | POST | `/api/v1/branches` | owner, admin | Crea sucursal; sin `timezone` hereda la de la empresa |
 | GET · PATCH · DELETE | `/api/v1/branches/{id}` | lectura: todos · escritura: owner, admin | `DELETE` → 409 si es la última o tiene empleados |
@@ -99,6 +101,20 @@ Este archivo resume las convenciones.
 | GET | `/api/v1/invitations/lookup?token=` | — · rate limit | Vista previa: negocio, email, rol, `account_exists` |
 | POST | `/api/v1/invitations/accept` | — · rate limit | `{ token, password, full_name? }`: crea o verifica la cuenta, une y abre sesión |
 | GET | `/api/v1/dashboard/summary?from_date&to_date` | owner, admin | Indicadores del periodo (fechas locales, ambas incluidas, máx. 366 días) |
+
+### Límites del plan (F6.2)
+
+En el plan Free (o con la prueba o el periodo Pro ya terminados), la API rechaza con **402 `plan_limit`**:
+
+- `POST /employees` o `PATCH /employees/{id}` que dejarían más de 1 empleado activo. Crear inactivos y editar
+  sigue permitido.
+- `POST /bookings` a partir de la reserva 50 del mes natural, en la zona horaria del negocio. Cuentan todas las
+  reservas creadas, en cualquier estado.
+- `POST /team/invitations`. Si la invitación se envió durante la prueba, `POST /invitations/accept` responde 409.
+
+La página pública responde **409** al llegar al límite mensual («no admite más reservas online este mes»), sin
+mencionar el plan. Nada se borra ni se desactiva al bajar a Free. Los recordatorios no se envían mientras el
+negocio no tenga Pro.
 
 ### Reglas comunes del catálogo
 - Un id de otra empresa, inexistente o mal formado responde **404**; nunca se revela que existe.

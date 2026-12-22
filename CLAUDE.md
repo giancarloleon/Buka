@@ -17,6 +17,7 @@ y una SPA React + TypeScript estricto. Fase actual: ver `docs/ROADMAP.md`.
 - Despliegue (`deploy/`, ver `docs/DEPLOYMENT.md`): `docker compose -f compose.prod.yml up -d --build`,
   `./smoke-test.sh`, `./backup-check.sh`. Una variable nueva de producción va en `compose.prod.yml` y en
   `.env.prod.example`; una cabecera de seguridad, en los dos `Caddyfile` y en `frontend/vercel.json`.
+- Planes (sin pasarela): `api billing status|activate|downgrade --tenant <slug>` (ver `billing/cli.rs`).
 
 ## Reglas no negociables
 - **Tenant:** el `tenant_id` sale siempre del contexto autenticado (`TenantCtx`), nunca del body ni de la query.
@@ -27,6 +28,9 @@ y una SPA React + TypeScript estricto. Fase actual: ver `docs/ROADMAP.md`.
 - **API pública** (`modules/public`): contrato mínimo, sin datos de contacto internos; la empresa sale del slug y
   todo corre en `db::begin_tenant_tx`. Cuotas de `rate_limit.rs` propias.
 - **DTOs de entrada:** `#[serde(deny_unknown_fields)]` + `validator`, extraídos con `ValidatedJson<T>`.
+- **Planes:** un límite nuevo va en `billing::domain::Plan::limits` y se comprueba con una función de
+  `billing::service` en la transacción que crea el recurso (402 `plan_limit`; en la API pública, 409 sin
+  mencionar el plan). El rol `reservapro_tenant` nunca cambia `subscriptions`.
 - **Autorización** en el backend, en cada handler; ocultar botones en el frontend no protege nada.
 - **Errores:** los handlers devuelven `AppResult<T>`; nunca exponer detalles internos al cliente.
 - **Logs:** nunca registrar contraseñas, tokens, cookies ni `DATABASE_URL`.

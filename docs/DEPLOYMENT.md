@@ -139,7 +139,17 @@ docker compose -f compose.prod.yml ps
 docker compose -f compose.prod.yml restart api
 docker system prune -f                               # imágenes antiguas
 ```
-Los logs de cada contenedor rotan (5 × 10 MB). `/health/live` es pública por si quieres un monitor externo
+Los logs de cada contenedor rotan (5 × 10 MB).
+
+**Planes** (mientras no haya pasarela de pago). Cuando un negocio paga, actívale Pro desde el servidor. Los meses
+empiezan cuando termina su periodo vigente, así que pagar antes de tiempo no le quita días:
+```bash
+docker compose -f compose.prod.yml exec api api billing status    --tenant <slug>
+docker compose -f compose.prod.yml exec api api billing activate  --tenant <slug> --months 1 --note "Yape 12345"
+docker compose -f compose.prod.yml exec api api billing downgrade --tenant <slug>
+```
+El precio, los días de prueba y las instrucciones de pago que ve el negocio se configuran en `.env`
+(`PRO_PRICE_CENTS`, `TRIAL_DAYS`, `BILLING_PAYMENT_INSTRUCTIONS`). `/health/live` es pública por si quieres un monitor externo
 (UptimeRobot, Better Stack…); `/health/ready` (estado de la base de datos) solo se ve desde dentro.
 
 ## 9. Pasar el frontend a Vercel (modo B)

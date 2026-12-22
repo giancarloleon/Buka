@@ -26,6 +26,7 @@ y en cada test (`#[sqlx::test]` crea una base de datos temporal por test).
 | `20261228000001_account_security` | `users.email_verified_at` (las cuentas existentes quedan verificadas), `sessions.device`, `email_verification_tokens` |
 | `20261229000001_customer_reschedule` | `tenants.customer_change_min_hours` y `customer_max_reschedules`; `bookings.customer_reschedules`; tipos de aviso `booking_rescheduled_by_customer` y `team_booking_rescheduled` |
 | `20261230000001_email_change_two_factor` | `email_change_requests`; `users.totp_secret` (cifrado), `totp_enabled_at`, `totp_last_step`; `recovery_codes`; `login_challenges` (sin RLS: identidad global) |
+| `20261231000001_billing` | `subscriptions` (una por empresa; las existentes quedan en Pro sin fin) y `subscription_events` (historial); índice `bookings (tenant_id, created_at)`; RLS con solo `SELECT, INSERT` para `reservapro_tenant` |
 
 ### Identidad y empresas (F3.1)
 
@@ -129,6 +130,20 @@ CONSTRAINT bookings_no_overlap EXCLUDE USING gist (
 - F5.3: `bookings.customer_reschedules` cuenta solo los cambios de hora hechos por el cliente con su enlace;
   se compara con `tenants.customer_max_reschedules`. Las reglas (plazo y límite) viven en
   `bookings::domain::CustomerPolicy`, con tests unitarios.
+
+### Planes (F6.2)
+
+- `subscriptions.plan` guarda lo concedido (`free` o `pro`) y `pro_until` el fin del periodo Pro (NULL = sin
+  fin). `trial` indica que ese periodo es la prueba del registro. Unos CHECK impiden un Free con fecha o un
+  `trial` sin fecha.
+- El plan que se aplica lo calcula `billing::domain::Subscription::effective_plan`: un Pro con `pro_until`
+  vencido funciona como Free. No hace falta ningún proceso que «apague» el plan. La consulta de recordatorios
+  repite esa regla en SQL.
+- El rol de las peticiones no tiene `UPDATE` sobre `subscriptions`: un fallo en un handler no puede regalar un
+  plan. Los cambios los hace el operador (`api billing`) con el rol propietario y quedan en
+  `subscription_events`, junto con `source` (`signup`, `cli`, `migration`) y una nota.
+- Para que dos peticiones simultáneas no superen un límite, las altas que cuentan para él (empleados activos
+  y reservas del mes) se serializan por empresa con `pg_advisory_xact_lock`. Solo se bloquea en Free.
 
 ### Row Level Security
 
