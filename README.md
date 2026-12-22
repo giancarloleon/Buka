@@ -9,7 +9,8 @@ deportivas, restaurantes y otros negocios basados en citas.
 > avisos por email, seguridad de la cuenta (verificación y cambio de email, sesiones, verificación en dos
 > pasos), landing y modo oscuro, despliegue con Docker Compose + Caddy (frontend listo para Vercel) y
 > planes Free/Pro con prueba de 14 días (activación manual) y canchas deportivas (tarifas por franja, varias
-> horas por reserva y reservas fijas). Analítica en Pro: ocupación por recurso y por día y hora, clientes que repiten y canal de las reservas. Pagos de
+> horas por reserva y reservas fijas). Analítica en Pro: ocupación por recurso y por día y hora, clientes que repiten, canal de las reservas,
+> comparación con el periodo anterior y exportación a CSV. Pagos de
 > las reservas en el local. Ver [ROADMAP](docs/ROADMAP.md).
 
 ## Stack

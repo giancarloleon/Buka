@@ -4,6 +4,17 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F8.3 Comparar y exportar (plan Pro)
+- Cada indicador del inicio muestra cómo va **frente al periodo anterior**: «+12 % que la semana pasada» en reservas,
+  ingresos realizados y clientes nuevos, y la diferencia en puntos en cancelaciones y no presentados. La ocupación
+  también. «Esta semana» se compara con la semana pasada, «Este mes» con el mes pasado completo y «Últimos 30
+  días» con los 30 anteriores. Si no hay con qué comparar, no se muestra nada.
+- **Exportar CSV**, junto al selector de periodo: una fila por reserva (fecha, horas, estado, canal, servicio o
+  modalidad, empleado o cancha, cliente con su teléfono y email, precio y moneda). Se abre bien en Excel y Google
+  Sheets (UTF-8 con BOM) y las celdas van protegidas contra fórmulas.
+- API: `GET /analytics/comparison` y `GET /analytics/bookings.csv` (propietario y administradores, solo Pro).
+- 257 tests de backend y 164 de frontend.
+
 ### Added — F8.2 Clientes y canales (plan Pro)
 - Nueva sección **Clientes y canales** en el inicio del panel, para el periodo elegido:
   - Clientes **con reservas**, los que reservan **por primera vez** y los que **repiten** (ya tenían una reserva

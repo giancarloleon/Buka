@@ -52,5 +52,6 @@
   en total, por empleado o cancha y en un mapa de calor por día de la semana y hora.
 - [x] **F8.2 Clientes y canal (Pro):** clientes que reservan por primera vez y los que repiten, los 10 mejores
   clientes, y por canal (online, desde el panel o fijas) las reservas, cancelaciones, no presentados e ingresos.
-- [ ] **F8.3 Comparar y exportar (Pro):** comparación con el periodo anterior y exportación a CSV.
+- [x] **F8.3 Comparar y exportar (Pro):** cada indicador y la ocupación frente al periodo anterior (la semana
+  pasada, el mes pasado o los 30 días previos) y exportación de las reservas del periodo a CSV.
 - [ ] **Post-MVP:** restaurantes. Los pagos de las reservas son presenciales.

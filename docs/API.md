@@ -105,6 +105,10 @@ Este archivo resume las convenciones.
 | GET | `/api/v1/invitations/lookup?token=` | — · rate limit | Vista previa: negocio, email, rol, `account_exists` |
 | POST | `/api/v1/invitations/accept` | — · rate limit | `{ token, password, full_name? }`: crea o verifica la cuenta, une y abre sesión |
 | GET | `/api/v1/dashboard/summary?from_date&to_date` | owner, admin | Indicadores del periodo (fechas locales, ambas incluidas, máx. 366 días) |
+| GET | `/api/v1/analytics/occupancy?from_date&to_date` | owner, admin · Pro | Ocupación total, por recurso y por día de la semana × hora (402 en Free) |
+| GET | `/api/v1/analytics/customers?from_date&to_date` | owner, admin · Pro | Clientes nuevos y recurrentes, 10 mejores clientes y reservas por canal (402 en Free) |
+| GET | `/api/v1/analytics/comparison?from_date&to_date&previous_from&previous_to` | owner, admin · Pro | Totales y ocupación de dos periodos (402 en Free) |
+| GET | `/api/v1/analytics/bookings.csv?from_date&to_date` | owner, admin · Pro | Reservas del periodo en CSV, como archivo adjunto (402 en Free) |
 
 ### Límites del plan (F6.2)
 
@@ -189,6 +193,18 @@ devuelve `tenant.business_type` para que el panel adapte sus textos.
 `by_service` y `by_employee` (top 20). Las fechas son locales de la sucursal principal y se convierten con
 `AT TIME ZONE`. Solo suman reservas en la moneda actual de la empresa. Los empleados reciben 403: los
 indicadores incluyen ingresos.
+
+### Analítica (F8, plan Pro)
+Mismo rango de fechas locales que los indicadores, mismo permiso (`ReportsRead`) y, además, el plan: en Free
+responden 402 `plan_limit`.
+- `occupancy`: `open_minutes` = horario del local ∩ horario del recurso, menos bloqueos; `booked_minutes` = la parte
+  de las reservas pendientes, confirmadas y completadas (sin limpieza) dentro de ese horario. `heatmap` solo trae
+  las celdas con horario abierto (`weekday` 1–7, `hour` local 0–23).
+- `customers`: `customers.returning` = con una reserva no cancelada anterior al periodo. Canal: `recurring` si
+  tiene `series_id`, `online` si no tiene `created_by` y `panel` en otro caso; siempre los tres, en ese orden.
+- `comparison`: el cliente decide el periodo de referencia (semana, mes o 30 días anteriores).
+- `bookings.csv`: RFC 4180 con BOM UTF-8, una fila por reserva en la hora local de su sucursal, celdas protegidas
+  contra fórmulas y `Cache-Control: no-store`.
 
 ## API pública (`/api/v1/public/{slug}`)
 

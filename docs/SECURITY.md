@@ -112,6 +112,13 @@ Tests: `tenants.rs::admin_can_update_but_employee_cannot`, `revoking_membership_
 Los indicadores incluyen ingresos: permiso `ReportsRead`, solo propietario y administradores.
 Test: `summary_permissions_validation_and_isolation`.
 
+La analítica (F8) exige además el plan Pro en el backend (`billing::service::ensure_analytics`, 402); ocultar las
+secciones en Free es solo comodidad. La exportación CSV incluye el contacto de los clientes, así que tiene el mismo
+permiso que el resto, se sirve con `Cache-Control: no-store` y protege cada celda contra la inyección de fórmulas
+(un apóstrofo delante de `=`, `+`, `-`, `@`, tabulador o retorno de carro). Su contenido no pasa por los logs.
+Tests: `occupancy_permissions_validation_and_isolation`, `occupancy_is_pro_only` y
+`bookings_csv_is_a_safe_spreadsheet`.
+
 ## Integridad de las reservas
 - Sin reservas dobles ni con peticiones simultáneas: restricción `EXCLUDE` en PostgreSQL.
   Tests: `concurrent_requests_for_the_same_slot_produce_one_booking`,
