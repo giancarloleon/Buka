@@ -8,7 +8,8 @@ deportivas, restaurantes y otros negocios basados en citas.
 > invitaciones), página pública de reservas (el cliente puede cambiar o cancelar su cita con su enlace),
 > avisos por email, seguridad de la cuenta (verificación y cambio de email, sesiones, verificación en dos
 > pasos), landing y modo oscuro, despliegue con Docker Compose + Caddy (frontend listo para Vercel) y
-> planes Free/Pro con prueba de 14 días (activación manual). Próximo: pasarela de pago. Ver [ROADMAP](docs/ROADMAP.md).
+> planes Free/Pro con prueba de 14 días (activación manual) y canchas deportivas (tarifas por franja, varias
+> horas por reserva y reservas fijas). Pagos de las reservas en el local. Ver [ROADMAP](docs/ROADMAP.md).
 
 ## Stack
 

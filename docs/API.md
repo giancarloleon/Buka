@@ -93,6 +93,9 @@ Este archivo resume las convenciones.
 | GET | `/api/v1/bookings/{id}` | cualquier rol | |
 | POST | `/api/v1/bookings/{id}/reschedule` | cualquier rol | Nueva hora (y opcionalmente empleado); conserva duración y precio |
 | POST | `/api/v1/bookings/{id}/status` | cualquier rol | `confirmed`, `cancelled` (con `reason`), `completed`, `no_show` |
+| POST | `/api/v1/booking-series/preview` | cualquier rol (empleado de salón: solo su agenda) | `{ service_id, employee_id, first_date, start_time, weeks }` (1–26): cada fecha con `available` y `reason`, sin reservar nada |
+| GET · POST | `/api/v1/booking-series` | cualquier rol (empleado de salón: solo su agenda) | Reservas fijas con `upcoming` y `next_starts_at` · crear con `customer_id` o `customer`: reserva las fechas libres, salta las demás (`created`, `skipped`; 409 si ninguna está libre) y envía un solo correo al cliente |
+| POST | `/api/v1/booking-series/{id}/cancel` | cualquier rol (empleado de salón: solo su agenda) | `{ reason? }`: anula las fechas futuras activas, con un solo correo (409 si ya estaba cancelada) |
 | GET | `/api/v1/auth/tenants` | sesión | Empresas a las que pertenece el usuario |
 | POST | `/api/v1/auth/switch-tenant` | sesión | `{ tenant_id }`: cambia la empresa activa (404 si no pertenece) |
 | GET | `/api/v1/team/members` | owner, admin | Miembros con rol y ficha de empleado vinculada |

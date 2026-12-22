@@ -46,5 +46,6 @@
   cada hora libre y congelado en la reserva.
 - [x] **F7.3 Varias horas en una reserva online:** el cliente elige hasta `max_public_slots` horas el mismo
   día (2 por defecto en canchas), que se crean juntas en la misma cancha si está libre.
-- [ ] **F7.4** Reservas fijas.
+- [x] **F7.4 Reservas fijas:** la misma hora cada semana (1–26 semanas) desde el panel, con vista previa
+  de las fechas ocupadas, cancelación de la serie o de una fecha, y un solo correo al cliente.
 - [ ] **Post-MVP:** analítica, restaurantes. Los pagos de las reservas son presenciales.

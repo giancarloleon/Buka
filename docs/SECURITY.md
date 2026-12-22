@@ -124,6 +124,9 @@ Test: `summary_permissions_validation_and_isolation`.
 - En canchas (`sports_court`) el rol empleado es **recepción**: gestiona todas las reservas y los horarios y
   bloqueos de las canchas, pero no el catálogo, el equipo, los indicadores ni el plan. Las cuentas nunca se
   vinculan a una cancha (la API lo rechaza y la sesión lo ignora). Tests en `tests/courts.rs`.
+- Reservas fijas: mismo alcance que las reservas (un empleado de barbería o peluquería, solo en su agenda;
+  la de otro → 403 al crear y 404 al cancelar). Cada fecha pasa por la misma validación y la misma
+  restricción anti-solape que una reserva suelta.
 
 ## Página pública
 - Endpoints separados del panel con un contrato mínimo (sin datos de contacto de empleados ni de otros

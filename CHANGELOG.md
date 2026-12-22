@@ -4,6 +4,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [Unreleased]
 
+### Added — F7.4 Reservas fijas
+- Desde la agenda → **Reservas fijas**: la misma hora cada semana, de 1 a 26 semanas, para un cliente existente
+  o nuevo (p. ej. «Los Tigres, martes 20:00, Cancha 1, 8 semanas»).
+- **Comprobar fechas** muestra cuáles están libres y por qué se salta cada una (ocupada, bloqueo, fuera de
+  horario, límite del plan). Al crear se reservan las libres y se saltan las demás. La vista previa usa
+  exactamente las mismas reglas: ensaya cada fecha y deshace todo.
+- Cada fecha es una reserva normal con la etiqueta «Fija»: se cambia o cancela sola desde la agenda.
+  **Cancelar la serie** anula las fechas futuras y deja las pasadas como están.
+- El cliente recibe **un solo correo** con todas las fechas al crearla y otro al cancelarla, y después los
+  recordatorios normales.
+- Recepción (canchas) gestiona todas las series; un empleado de barbería o peluquería, solo las de su agenda.
+- Nuevo componente compartido para elegir cliente (`CustomerPicker`).
+- 243 tests de backend, 155 de frontend y 9 E2E.
+
 ### Added — F7.3 Varias horas en una reserva online
 - El cliente puede marcar **varias horas el mismo día**, por ejemplo 18:00 y 19:00, hasta el máximo del
   negocio: «Horas por reserva online» en Configuración, de 1 a 4. Por defecto son 2 en canchas y 1 en
