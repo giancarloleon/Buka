@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { EmptyState } from '@/components/empty-state'
 import { UnlinkedNotice } from '@/components/unlinked-notice'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { useCanManage, useIsUnlinkedEmployee, useMe } from '@/features/auth/api'
+import { useCanManage, useIsUnlinkedEmployee, useMe, useVocabulary } from '@/features/auth/api'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { useMainBranch } from '@/features/branches/api'
 import { useBookings } from '@/features/bookings/api'
@@ -115,6 +115,7 @@ function percent(part: number, total: number): string {
 
 /** Indicadores del periodo: solo propietario y administradores (incluyen ingresos). */
 function Reports({ timezone }: { timezone: string }) {
+  const v = useVocabulary()
   const [period, setPeriod] = useState<PeriodId>('this_week')
   const range = periodRange(period, todayIn(timezone))
   const { data, isPending, isError } = useDashboardSummary(range, true)
@@ -204,7 +205,7 @@ function Reports({ timezone }: { timezone: string }) {
             <Card>
               <CardContent>
                 <RankedBars
-                  title="Servicios más reservados"
+                  title={v.topServices}
                   items={data.by_service}
                   currency={data.currency}
                   empty="Sin reservas en el periodo."
@@ -214,7 +215,7 @@ function Reports({ timezone }: { timezone: string }) {
             <Card>
               <CardContent>
                 <RankedBars
-                  title="Reservas por empleado"
+                  title={v.byResource}
                   items={data.by_employee}
                   currency={data.currency}
                   empty="Sin reservas en el periodo."

@@ -7,7 +7,9 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  LayoutGrid,
   Scissors,
+  Trophy,
   Settings,
   UserCog,
   Users,
@@ -20,19 +22,25 @@ import { SkipLink } from '@/components/skip-link'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { useCanManage, useLogout, useMe, useSwitchTenant, useTenants } from '@/features/auth/api'
+import {
+  useCanManage,
+  useLogout,
+  useMe,
+  useSwitchTenant,
+  useTenants,
+  useVocabulary,
+} from '@/features/auth/api'
 import { VerifyEmailBanner } from '@/features/auth/components/VerifyEmailBanner'
 import { PlanBanner } from '@/features/billing/PlanBanner'
+import type { Vocabulary } from '@/shared/lib/vocabulary'
 
-const roleLabels = { owner: 'Propietario', admin: 'Administrador', employee: 'Empleado' } as const
-
-const navItems = [
+const navItems = (v: Vocabulary) => [
   { to: '/app', label: 'Inicio', icon: LayoutDashboard, end: true },
   { to: '/app/agenda', label: 'Agenda', icon: CalendarDays, end: false },
   { to: '/app/calendar', label: 'Calendario', icon: CalendarRange, end: false },
   { to: '/app/customers', label: 'Clientes', icon: Contact, end: false },
-  { to: '/app/services', label: 'Servicios', icon: Scissors, end: false },
-  { to: '/app/employees', label: 'Empleados', icon: Users, end: false },
+  { to: '/app/services', label: v.Services, icon: v.courts ? Trophy : Scissors, end: false },
+  { to: '/app/employees', label: v.Resources, icon: v.courts ? LayoutGrid : Users, end: false },
   { to: '/app/team', label: 'Equipo', icon: UserCog, end: false, managersOnly: true },
   { to: '/app/settings', label: 'Configuración', icon: Settings, end: false },
   { to: '/app/billing', label: 'Plan', icon: CreditCard, end: false, managersOnly: true },
@@ -47,7 +55,9 @@ export function AppLayout() {
   const { data: tenants = [] } = useTenants(Boolean(me))
   const switchTenant = useSwitchTenant()
   const [menuOpen, setMenuOpen] = useState(false)
-  const items = navItems.filter((item) => !item.managersOnly || canManage)
+  const vocabulary = useVocabulary()
+  const items = navItems(vocabulary).filter((item) => !item.managersOnly || canManage)
+  const roleLabels = { owner: 'Propietario', admin: 'Administrador', employee: vocabulary.employeeRole }
 
   const onLogout = async () => {
     await logout.mutateAsync().catch(() => undefined)

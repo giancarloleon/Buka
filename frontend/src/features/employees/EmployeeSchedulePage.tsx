@@ -1,7 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { useCanManage, useIsOwnEmployee } from '@/features/auth/api'
+import { useCanManage, useIsOwnEmployee, useVocabulary } from '@/features/auth/api'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { AvailabilityPreviewCard } from '@/features/availability/AvailabilityPreviewCard'
 import { TimeBlocksCard } from '@/features/availability/TimeBlocksCard'
@@ -15,16 +15,18 @@ import { usePageTitle } from '@/shared/lib/use-page-title'
 export function EmployeeSchedulePage() {
   const { id = '' } = useParams()
   const { data: employee, isPending, isError } = useEmployee(id)
-  usePageTitle(employee ? `Agenda de ${employee.display_name}` : 'Empleado')
+  const v = useVocabulary()
+  usePageTitle(employee ? `Agenda de ${employee.display_name}` : v.Resource)
   const { data: branch, isPending: branchPending } = useMainBranch()
   const { data: services = [] } = useServices()
   // Propietario y administradores editan cualquier agenda; un empleado, la suya.
   const isOwn = useIsOwnEmployee(employee?.id)
-  const canEdit = useCanManage() || isOwn
+  // En canchas, recepción gestiona los horarios y bloqueos de todas.
+  const canEdit = useCanManage() || isOwn || v.courts
 
   // Las fechas por defecto ("hoy") dependen de la zona de la sucursal: se espera a conocerla.
   if (isPending || branchPending) return <p className="text-sm text-muted-foreground">Cargando…</p>
-  if (isError || !employee || !branch) return <FormAlert message="No se encontró el empleado." />
+  if (isError || !employee || !branch) return <FormAlert message={v.resourceNotFound} />
 
   const timezone = branch.timezone
   const employeeServices = services.filter((s) => employee.service_ids.includes(s.id))
@@ -37,7 +39,7 @@ export function EmployeeSchedulePage() {
           className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft aria-hidden="true" className="size-4" />
-          Empleados
+          {v.Resources}
         </Link>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">{employee.display_name}</h1>
       </div>

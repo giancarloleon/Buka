@@ -21,6 +21,7 @@ export type LoginValues = z.infer<typeof loginSchema>
 export const businessTypes = [
   { value: 'barbershop', label: 'Barbería' },
   { value: 'hair_salon', label: 'Peluquería' },
+  { value: 'sports_court', label: 'Canchas deportivas' },
 ] as const
 
 export const registerSchema = z.object({
@@ -31,7 +32,7 @@ export const registerSchema = z.object({
   business_slug: z
     .string()
     .regex(SLUG_PATTERN, 'De 3 a 63 letras minúsculas, números o guiones (sin guion al inicio ni al final)'),
-  business_type: z.enum(['barbershop', 'hair_salon']),
+  business_type: z.enum(['barbershop', 'hair_salon', 'sports_court']),
   timezone: z.string().min(1, 'Elige una zona horaria'),
   currency: z.string().regex(/^[A-Z]{3}$/, 'Elige una moneda'),
 })

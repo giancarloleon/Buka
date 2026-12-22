@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { useMe } from '@/features/auth/api'
+import { useMe, useVocabulary } from '@/features/auth/api'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { useBilling } from '@/features/billing/api'
 import { PlanLimitLink } from '@/features/billing/PlanLimitLink'
@@ -23,7 +23,7 @@ import { applyServerErrors } from '@/shared/forms/server-errors'
 import { formatDateTime } from '@/shared/lib/datetime'
 import {
   type Member,
-  roleLabels,
+  roleLabels as baseRoleLabels,
   useInvitations,
   useInvite,
   useMembers,
@@ -43,6 +43,8 @@ export function TeamPage() {
   usePageTitle('Equipo')
   const { data: me } = useMe()
   const myRole = me?.tenant?.role
+  const v = useVocabulary()
+  const roleLabels = { ...baseRoleLabels, employee: v.employeeRole }
   const { data: members, isPending, isError } = useMembers()
   const { data: invitations = [] } = useInvitations()
   const remove = useRemoveMember()
@@ -70,7 +72,9 @@ export function TeamPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Equipo</h1>
         <p className="text-sm text-muted-foreground">
-          Quién entra al panel. Los empleados con cuenta ven y gestionan solo su propia agenda.
+          {v.courts
+            ? 'Quién entra al panel. Recepción ve y gestiona todas las reservas, pero no el catálogo ni el equipo.'
+            : 'Quién entra al panel. Los empleados con cuenta ven y gestionan solo su propia agenda.'}
         </p>
       </div>
 
@@ -164,6 +168,7 @@ export function TeamPage() {
 }
 
 function InviteCard({ canInviteAdmins }: { canInviteAdmins: boolean }) {
+  const v = useVocabulary()
   const invite = useInvite()
   const { data: employees = [] } = useEmployees()
   const [formError, setFormError] = useState<string | null>(null)
@@ -227,25 +232,28 @@ function InviteCard({ canInviteAdmins }: { canInviteAdmins: boolean }) {
             </FormField>
             <FormField label="Rol" error={errors.role?.message}>
               <NativeSelect defaultValue="employee" {...register('role')}>
-                <option value="employee">Empleado</option>
+                <option value="employee">{v.employeeRole}</option>
                 {canInviteAdmins && <option value="admin">Administrador</option>}
               </NativeSelect>
             </FormField>
           </div>
-          <FormField
-            label="Vincular a la ficha de empleado (opcional)"
-            error={errors.employee_id?.message}
-            hint="Así verá y gestionará las reservas de esa ficha."
-          >
-            <NativeSelect defaultValue="" {...register('employee_id')}>
-              <option value="">Sin vincular</option>
-              {unlinked.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.display_name}
-                </option>
-              ))}
-            </NativeSelect>
-          </FormField>
+          {/* Las canchas no se vinculan a cuentas. */}
+          {!v.courts && (
+            <FormField
+              label="Vincular a la ficha de empleado (opcional)"
+              error={errors.employee_id?.message}
+              hint="Así verá y gestionará las reservas de esa ficha."
+            >
+              <NativeSelect defaultValue="" {...register('employee_id')}>
+                <option value="">Sin vincular</option>
+                {unlinked.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.display_name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </FormField>
+          )}
           <div className="flex justify-end">
             <Button type="submit" disabled={isSubmitting}>
               <UserPlus aria-hidden="true" />

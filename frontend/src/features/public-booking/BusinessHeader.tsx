@@ -1,13 +1,9 @@
 import { ChevronDown, MapPin, MessageCircle, Phone } from 'lucide-react'
 import { useState } from 'react'
 import { cn } from 'cn'
+import { businessTypeLabels } from '@/shared/lib/vocabulary'
 import type { PublicProfile } from './api'
 import { mapsLink, statusLabel, todayStatus, weekSchedule, whatsappLink } from './opening'
-
-const typeLabels: Record<PublicProfile['business']['business_type'], string> = {
-  barbershop: 'Barbería',
-  hair_salon: 'Peluquería',
-}
 
 function initials(name: string): string {
   return (
@@ -43,7 +39,7 @@ export function BusinessHeader({ profile }: { profile: PublicProfile }) {
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight">{business.name}</h1>
           <p className="text-sm text-muted-foreground">
-            {typeLabels[business.business_type]}
+            {businessTypeLabels[business.business_type]}
             {status && (
               <>
                 {' · '}

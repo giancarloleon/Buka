@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { ApiError, apiRequest } from '@/shared/api/client'
+import { type Vocabulary, vocabularyFor } from '@/shared/lib/vocabulary'
 import type { ForgotPasswordValues, LoginValues, RegisterValues } from './schemas'
 
 export const roleSchema = z.enum(['owner', 'admin', 'employee'])
@@ -27,6 +28,8 @@ export const meSchema = z.object({
       role: roleSchema,
       /** Ficha de empleado vinculada a la cuenta en esta empresa. */
       employee_id: z.string().nullable(),
+      /** Decide el vocabulario del panel (empleados o canchas). */
+      business_type: z.enum(['barbershop', 'hair_salon', 'sports_court']).default('barbershop'),
     })
     .nullable(),
 })
@@ -147,6 +150,12 @@ export function useResetPassword() {
  * ¿Puede el usuario gestionar el catálogo y la configuración? Refleja la matriz
  * de permisos del backend (`authz.rs`); es solo para no ofrecer acciones que fallarían.
  */
+/** Textos del panel según el tipo de la empresa activa. */
+export function useVocabulary(): Vocabulary {
+  const { data: me } = useMe()
+  return vocabularyFor(me?.tenant?.business_type)
+}
+
 export function useCanManage(): boolean {
   const { data: me } = useMe()
   return me?.tenant?.role === 'owner' || me?.tenant?.role === 'admin'
@@ -182,8 +191,12 @@ export function useIsOwnEmployee(employeeId: string | undefined): boolean {
   return Boolean(employeeId) && me?.tenant?.employee_id === employeeId
 }
 
-/** ¿Es un empleado cuya cuenta no está vinculada a una ficha? Entonces no gestiona reservas. */
+/**
+ * ¿Es un empleado cuya cuenta no está vinculada a una ficha? Entonces no gestiona reservas.
+ * En canchas nunca: allí el rol empleado es recepción y gestiona todas.
+ */
 export function useIsUnlinkedEmployee(): boolean {
   const { data: me } = useMe()
-  return me?.tenant?.role === 'employee' && !me.tenant.employee_id
+  const tenant = me?.tenant
+  return tenant?.role === 'employee' && !tenant.employee_id && tenant.business_type !== 'sports_court'
 }

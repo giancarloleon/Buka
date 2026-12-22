@@ -3,6 +3,7 @@ import { formatTime } from '@/shared/lib/datetime'
 import { SlotChips } from '@/components/slot-chips'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useVocabulary } from '@/features/auth/api'
 
 type Props = {
   serviceId: string | undefined
@@ -26,12 +27,13 @@ export function SlotPicker({ serviceId, date, employeeId, value, onChange, idPre
     ...(employeeId ? { employeeId } : {}),
   })
   const slots = data?.slots.map((s) => formatTime(s.starts_at, data.timezone)) ?? []
+  const v = useVocabulary()
 
   return (
     <div className="grid gap-2">
       <span className="text-sm font-medium">Hora</span>
       {!serviceId ? (
-        <p className="text-sm text-muted-foreground">Elige un servicio para ver las horas libres.</p>
+        <p className="text-sm text-muted-foreground">{v.chooseService} para ver las horas libres.</p>
       ) : isFetching && !data ? (
         <p className="text-sm text-muted-foreground">Buscando horas libres…</p>
       ) : slots.length === 0 ? (

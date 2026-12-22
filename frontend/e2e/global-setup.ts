@@ -15,7 +15,8 @@ export default async function globalSetup(config: FullConfig) {
   const post = async (url: string, data: unknown, method: 'POST' | 'PUT' = 'POST') => {
     const res = await api.fetch(url, { method, data, headers })
     if (!res.ok()) throw new Error(`${method} ${url} → ${res.status()} ${await res.text()}`)
-    return res.json()
+    // 204 (p. ej. verificar el email) no tiene cuerpo.
+    return res.status() === 204 ? null : res.json()
   }
 
   const run = Date.now().toString(36)

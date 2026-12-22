@@ -3,9 +3,10 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useCanManage } from '@/features/auth/api'
+import { useCanManage, useVocabulary } from '@/features/auth/api'
 import { ApiError } from '@/shared/api/client'
 import { usePageTitle } from '@/shared/lib/use-page-title'
+import type { Vocabulary } from '@/shared/lib/vocabulary'
 import { formatMoney } from '@/shared/lib/money'
 import { cn } from 'cn'
 import { type Billing, type Limits, useBilling } from '../api'
@@ -84,6 +85,7 @@ export function BillingPage() {
 }
 
 function UsageCard({ billing }: { billing: Billing }) {
+  const v = useVocabulary()
   const { limits, usage } = billing
   return (
     <Card>
@@ -94,7 +96,11 @@ function UsageCard({ billing }: { billing: Billing }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-5">
-        <Meter label="Empleados activos" value={usage.active_employees} max={limits.max_active_employees} />
+        <Meter
+          label={`${v.Resources} activ${v.courts ? 'as' : 'os'}`}
+          value={usage.active_employees}
+          max={limits.max_active_employees}
+        />
         <Meter
           label="Reservas este mes"
           value={usage.bookings_this_month}
@@ -139,9 +145,9 @@ function Meter({ label, value, max }: { label: string; value: number; max: numbe
   )
 }
 
-const features: { label: string; value: (l: Limits) => string | boolean }[] = [
+const features = (v: Vocabulary): { label: string; value: (l: Limits) => string | boolean }[] => [
   {
-    label: 'Empleados activos',
+    label: `${v.Resources} activ${v.courts ? 'as' : 'os'}`,
     value: (l) => (l.max_active_employees === null ? 'Sin límite' : String(l.max_active_employees)),
   },
   {
@@ -168,6 +174,7 @@ function Cell({ value }: { value: string | boolean }) {
 }
 
 function ComparisonCard({ billing }: { billing: Billing }) {
+  const v = useVocabulary()
   const price = formatMoney(billing.pro_price.amount_cents, billing.pro_price.currency)
   return (
     <Card>
@@ -191,7 +198,7 @@ function ComparisonCard({ billing }: { billing: Billing }) {
             </tr>
           </thead>
           <tbody>
-            {features.map((f) => (
+            {features(v).map((f) => (
               <tr key={f.label} className="border-b last:border-0">
                 <th scope="row" className="py-2 pr-4 text-left font-normal">
                   {f.label}

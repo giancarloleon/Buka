@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { cn } from 'cn'
 import { NativeSelect } from '@/components/native-select'
 import { UnlinkedNotice } from '@/components/unlinked-notice'
-import { useIsUnlinkedEmployee } from '@/features/auth/api'
+import { useIsUnlinkedEmployee, useVocabulary } from '@/features/auth/api'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { FormAlert } from '@/features/auth/components/FormAlert'
@@ -38,6 +38,7 @@ export function WeekCalendarPage() {
 }
 
 function WeekCalendar({ branchId, timezone }: { branchId: string; timezone: string }) {
+  const v = useVocabulary()
   const today = todayIn(timezone)
   const [weekStart, setWeekStart] = useState(() => startOfWeek(today))
   const [employeeId, setEmployeeId] = useState('')
@@ -110,12 +111,12 @@ function WeekCalendar({ branchId, timezone }: { branchId: string; timezone: stri
             <ChevronRight aria-hidden="true" />
           </Button>
           <NativeSelect
-            aria-label="Empleado"
+            aria-label={v.Resource}
             className="w-48"
             value={employeeId}
             onChange={(e) => setEmployeeId(e.target.value)}
           >
-            <option value="">Todos los empleados</option>
+            <option value="">{v.allResources}</option>
             {employees.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.display_name}

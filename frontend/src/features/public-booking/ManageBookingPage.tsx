@@ -18,6 +18,7 @@ import {
   usePublicProfile,
   useReschedulePublicBooking,
 } from './api'
+import { vocabularyFor } from '@/shared/lib/vocabulary'
 import { DayTimePicker } from './DayTimePicker'
 import { PublicLayout } from './PublicLayout'
 
@@ -28,6 +29,7 @@ export function ManageBookingPage() {
   const token = params.get('token') ?? ''
   const { data: booking, isPending, isError } = usePublicBooking(slug, id, token)
   const { data: profile } = usePublicProfile(slug)
+  const v = vocabularyFor(profile?.business.business_type)
   const cancel = useCancelPublicBooking(slug, id)
   const [confirming, setConfirming] = useState(false)
   const [rescheduling, setRescheduling] = useState(false)
@@ -80,11 +82,11 @@ export function ManageBookingPage() {
         )}
         <dl className="grid gap-2 rounded-xl border bg-card p-4 text-sm">
           <div className="flex justify-between gap-4">
-            <dt className="text-muted-foreground">Servicio</dt>
+            <dt className="text-muted-foreground">{v.Service}</dt>
             <dd className="font-medium">{booking.service_name}</dd>
           </div>
           <div className="flex justify-between gap-4">
-            <dt className="text-muted-foreground">Profesional</dt>
+            <dt className="text-muted-foreground">{v.whoStep}</dt>
             <dd className="font-medium">{booking.employee_name}</dd>
           </div>
           <div className="flex justify-between gap-4">
@@ -186,6 +188,7 @@ type RescheduleFormProps = {
 function RescheduleForm({ slug, token, booking, profile, onDone, onClose }: RescheduleFormProps) {
   const reschedule = useReschedulePublicBooking(slug, booking.id)
   const { business } = profile
+  const v = vocabularyFor(business.business_type)
   // Si el servicio lo hacen varios, se puede aceptar a cualquiera para ver más horas.
   const others = (profile.services.find((s) => s.id === booking.service_id)?.employee_ids.length ?? 0) > 1
   const [sameEmployee, setSameEmployee] = useState(true)
@@ -232,7 +235,9 @@ function RescheduleForm({ slug, token, booking, profile, onDone, onClose }: Resc
               setTime('')
             }}
           />
-          <Label htmlFor="same-employee">Con {booking.employee_name}</Label>
+          <Label htmlFor="same-employee">
+            {v.courts ? 'En' : 'Con'} {booking.employee_name}
+          </Label>
         </div>
       )}
       <DayTimePicker

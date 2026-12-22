@@ -14,12 +14,17 @@ test('un cliente reserva online y el negocio lo ve en su agenda @mobile', async 
   await page.goto(`/b/${business.slug}`)
   await expect(page.getByRole('heading', { name: business.name })).toBeVisible()
   await page.getByRole('button', { name: new RegExp(business.serviceName) }).click()
-  await page.getByRole('button', { name: 'Cualquiera disponible' }).click()
+  // Un solo profesional: la página salta el paso «¿Con quién?».
 
   // Mañana siempre tiene horas (el negocio abre de 06:00 a 23:59).
   const days = page.getByRole('radiogroup', { name: 'Día' }).getByRole('radio')
   await days.nth(1).click()
-  const slot = page.getByRole('radiogroup', { name: 'Horas disponibles' }).getByRole('radio').first()
+  // Las horas van agrupadas (mañana, tarde, noche): la primera libre.
+  const slot = page
+    .getByRole('radiogroup', { name: /^Horas libres/ })
+    .first()
+    .getByRole('radio')
+    .first()
   const time = (await slot.textContent())?.trim() ?? ''
   await slot.click()
   await page.getByRole('button', { name: 'Continuar' }).click()
@@ -44,7 +49,12 @@ test('un cliente reserva online y el negocio lo ve en su agenda @mobile', async 
   await page.goto(manageHref ?? '/')
   await page.getByRole('button', { name: 'Cambiar fecha u hora' }).click()
   await page.getByRole('radiogroup', { name: 'Día' }).getByRole('radio').nth(2).click()
-  await page.getByRole('radiogroup', { name: 'Horas disponibles' }).getByRole('radio').first().click()
+  await page
+    .getByRole('radiogroup', { name: /^Horas libres/ })
+    .first()
+    .getByRole('radio')
+    .first()
+    .click()
   await page.getByRole('button', { name: 'Confirmar cambio' }).click()
   await expect(page.getByText(/Listo: tu nueva cita es el/)).toBeVisible()
 

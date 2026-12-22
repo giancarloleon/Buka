@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { useVocabulary } from '@/features/auth/api'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { applyServerErrors } from '@/shared/forms/server-errors'
 import { inputToMinor, minorToInput } from '@/shared/lib/money'
@@ -51,11 +52,12 @@ type Props = {
 }
 
 export function ServiceFormDialog({ open, onOpenChange, service, currency }: Props) {
+  const v = useVocabulary()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{service ? 'Editar servicio' : 'Nuevo servicio'}</DialogTitle>
+          <DialogTitle>{service ? v.editService : v.newService}</DialogTitle>
           <DialogDescription>Lo que verán tus clientes al reservar.</DialogDescription>
         </DialogHeader>
         {/* Se monta de nuevo en cada apertura: el formulario empieza siempre limpio. */}
@@ -75,6 +77,7 @@ function ServiceForm({
   onDone: () => void
 }) {
   const save = useSaveService()
+  const v = useVocabulary()
   const [formError, setFormError] = useState<string | null>(null)
   const schema = useMemo(() => buildSchema(currency), [currency])
 
@@ -104,7 +107,7 @@ function ServiceForm({
         ...values,
         price_cents: inputToMinor(price, currency) ?? 0,
       })
-      toast.success(service ? 'Servicio actualizado' : 'Servicio creado')
+      toast.success(service ? v.serviceUpdated : v.serviceCreated)
       onDone()
     } catch (error) {
       setFormError(
@@ -123,7 +126,7 @@ function ServiceForm({
     <form onSubmit={onSubmit} noValidate className="grid gap-4">
       <FormAlert message={formError} />
       <FormField label="Nombre" error={errors.name?.message}>
-        <Input placeholder="Corte clásico" {...register('name')} />
+        <Input placeholder={v.courts ? 'Fútbol 5' : 'Corte clásico'} {...register('name')} />
       </FormField>
       <FormField label="Descripción (opcional)" error={errors.description?.message}>
         <Textarea rows={3} {...register('description')} />
@@ -138,7 +141,9 @@ function ServiceForm({
         <FormField
           label="Limpieza (min)"
           error={errors.buffer_minutes?.message}
-          hint="Bloquea la agenda tras el servicio."
+          hint={
+            v.courts ? 'Tiempo entre partidos (cambio de equipos).' : 'Bloquea la agenda tras el servicio.'
+          }
         >
           <Input type="number" min={0} max={240} step={5} {...register('buffer_minutes')} />
         </FormField>

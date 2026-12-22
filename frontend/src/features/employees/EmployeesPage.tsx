@@ -6,7 +6,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/empty-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { useCanManage } from '@/features/auth/api'
+import { useCanManage, useVocabulary } from '@/features/auth/api'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { useMainBranch } from '@/features/branches/api'
 import { useServices } from '@/features/services/api'
@@ -17,7 +17,8 @@ import { usePageTitle } from '@/shared/lib/use-page-title'
 import { ListSkeleton } from '@/components/list-skeleton'
 
 export function EmployeesPage() {
-  usePageTitle('Empleados')
+  const v = useVocabulary()
+  usePageTitle(v.Resources)
   const { data: employees, isPending, isError } = useEmployees()
   const { data: services = [] } = useServices()
   const { data: branch } = useMainBranch()
@@ -38,7 +39,7 @@ export function EmployeesPage() {
     if (!toDelete) return
     try {
       await deleteEmployee.mutateAsync(toDelete.id)
-      toast.success('Empleado eliminado')
+      toast.success(v.resourceDeleted)
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : 'No se pudo eliminar')
     } finally {
@@ -50,29 +51,29 @@ export function EmployeesPage() {
     <div className="grid gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Empleados</h1>
-          <p className="text-sm text-muted-foreground">Quién atiende y qué servicios realiza cada uno.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{v.Resources}</h1>
+          <p className="text-sm text-muted-foreground">{v.resourcesIntro}</p>
         </div>
         {canManage && (
           <Button onClick={() => openForm(null)} disabled={!branch}>
             <Plus aria-hidden="true" />
-            Nuevo empleado
+            {v.newResource}
           </Button>
         )}
       </div>
 
-      {isPending && <ListSkeleton label="Cargando empleados" />}
-      {isError && <FormAlert message="No se pudieron cargar los empleados." />}
+      {isPending && <ListSkeleton label={`Cargando ${v.resources}`} />}
+      {isError && <FormAlert message={`No se pudo cargar la lista de ${v.resources}.`} />}
 
       {employees?.length === 0 && (
         <EmptyState
           icon={UserRound}
-          title="Aún no hay empleados"
-          description="Añade a las personas de tu equipo para que tus clientes puedan elegir con quién reservar."
+          title={v.noResources}
+          description={v.noResourcesHint}
           action={
             canManage && (
               <Button variant="outline" onClick={() => openForm(null)} disabled={!branch}>
-                Añadir empleado
+                {v.addResource}
               </Button>
             )
           }
@@ -93,7 +94,7 @@ export function EmployeesPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <h2 className="truncate font-medium">{employee.display_name}</h2>
-                    {!employee.is_active && <Badge variant="secondary">Inactivo</Badge>}
+                    {!employee.is_active && <Badge variant="secondary">{v.inactive}</Badge>}
                   </div>
                   <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                     {employee.email && (
@@ -133,7 +134,7 @@ export function EmployeesPage() {
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {employee.service_ids.length === 0 ? (
-                  <span className="text-xs text-muted-foreground">Sin servicios asignados</span>
+                  <span className="text-xs text-muted-foreground">{v.noServicesAssigned}</span>
                 ) : (
                   employee.service_ids.map((id) => (
                     <Badge key={id} variant="outline">

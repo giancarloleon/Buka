@@ -14,7 +14,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { FormAlert } from '@/features/auth/components/FormAlert'
-import { useMe } from '@/features/auth/api'
+import { useMe, useVocabulary } from '@/features/auth/api'
 import { PlanLimitLink } from '@/features/billing/PlanLimitLink'
 import { useCustomers } from '@/features/customers/api'
 import { useEmployees } from '@/features/employees/api'
@@ -62,6 +62,7 @@ function NewBookingForm({ initialDate, onDone }: { initialDate: string; onDone: 
   const [submitError, setSubmitError] = useState<unknown>(null)
   const { data: customers = [] } = useCustomers(search)
 
+  const v = useVocabulary()
   const selectedService = services.find((s) => s.id === (serviceId || bookable[0]?.id))
   const eligibleEmployees = employees.filter(
     (e) => e.is_active && selectedService?.employee_ids.includes(e.id),
@@ -70,7 +71,7 @@ function NewBookingForm({ initialDate, onDone }: { initialDate: string; onDone: 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     const errs: Record<string, string> = {}
-    if (!selectedService) errs.service_id = 'Elige un servicio'
+    if (!selectedService) errs.service_id = v.chooseService
     if (!time) errs.starts_at = 'Elige una hora'
     if (customerMode === 'existing' && !customerId) errs.customer_id = 'Elige un cliente o crea uno nuevo'
     if (customerMode === 'new' && !newCustomer.full_name.trim())
@@ -102,7 +103,9 @@ function NewBookingForm({ initialDate, onDone }: { initialDate: string; onDone: 
 
   if (bookable.length === 0) {
     return (
-      <FormAlert message="Para reservar necesitas al menos un servicio activo asignado a algún empleado." />
+      <FormAlert
+        message={`Para reservar necesitas al menos una ficha activa en ${v.Services} asignada a alguna de ${v.Resources}.`}
+      />
     )
   }
 
@@ -112,7 +115,7 @@ function NewBookingForm({ initialDate, onDone }: { initialDate: string; onDone: 
         <PlanLimitLink error={submitError} />
       </FormAlert>
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Servicio" error={errors.service_id}>
+        <FormField label={v.Service} error={errors.service_id}>
           <NativeSelect
             value={selectedService?.id}
             onChange={(e) => {
@@ -129,9 +132,9 @@ function NewBookingForm({ initialDate, onDone }: { initialDate: string; onDone: 
           </NativeSelect>
         </FormField>
         {!ownEmployeeId && (
-          <FormField label="Empleado" error={errors.employee_id}>
+          <FormField label={v.Resource} error={errors.employee_id}>
             <NativeSelect value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-              <option value="">Cualquiera disponible</option>
+              <option value="">{v.anyResource}</option>
               {eligibleEmployees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
                   {emp.display_name}

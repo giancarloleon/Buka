@@ -7,7 +7,7 @@ export const tenantSchema = z.object({
   id: z.string(),
   slug: z.string(),
   name: z.string(),
-  business_type: z.enum(['barbershop', 'hair_salon']),
+  business_type: z.enum(['barbershop', 'hair_salon', 'sports_court']),
   timezone: z.string(),
   currency: z.string(),
   slot_interval_minutes: z.number().int(),

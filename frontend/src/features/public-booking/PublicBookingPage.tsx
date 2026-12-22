@@ -19,6 +19,7 @@ import {
   useCreatePublicBooking,
   usePublicProfile,
 } from './api'
+import { type Vocabulary, vocabularyFor } from '@/shared/lib/vocabulary'
 import { BusinessHeader } from './BusinessHeader'
 import { DayTimePicker, type DayTimePickerProps } from './DayTimePicker'
 import { PublicLayout } from './PublicLayout'
@@ -52,15 +53,17 @@ export function PublicBookingPage() {
 }
 
 type Step = 'service' | 'employee' | 'time' | 'details'
-const ALL_STEPS: { id: Step; label: string }[] = [
-  { id: 'service', label: 'Servicio' },
-  { id: 'employee', label: 'Profesional' },
+const allSteps = (v: Vocabulary): { id: Step; label: string }[] => [
+  { id: 'service', label: v.Service },
+  { id: 'employee', label: v.whoStep },
   { id: 'time', label: 'Día y hora' },
   { id: 'details', label: 'Tus datos' },
 ]
 
 function BookingFlow({ slug, profile }: { slug: string; profile: PublicProfile }) {
   const { business, services, employees } = profile
+  const v = vocabularyFor(business.business_type)
+  const ALL_STEPS = allSteps(v)
   const [step, setStep] = useState<Step>('service')
   const [serviceId, setServiceId] = useState('')
   const [employeeId, setEmployeeId] = useState('') // '' = cualquiera
@@ -76,15 +79,13 @@ function BookingFlow({ slug, profile }: { slug: string; profile: PublicProfile }
   const onlyEmployee =
     service?.employee_ids.length === 1 ? employees.find((e) => e.id === service.employee_ids[0]) : undefined
   const employeeName =
-    employees.find((e) => e.id === employeeId)?.display_name ??
-    onlyEmployee?.display_name ??
-    'Cualquiera disponible'
+    employees.find((e) => e.id === employeeId)?.display_name ?? onlyEmployee?.display_name ?? v.anyResource
   const header = <BusinessHeader profile={profile} />
 
   if (created) {
     return (
       <PublicLayout title={business.name} header={header}>
-        <Confirmation slug={slug} booking={created} />
+        <Confirmation slug={slug} booking={created} vocabulary={v} />
       </PublicLayout>
     )
   }
@@ -132,7 +133,7 @@ function BookingFlow({ slug, profile }: { slug: string; profile: PublicProfile }
       {step === 'service' && (
         <section aria-labelledby="step-service" className="grid gap-3">
           <h2 id="step-service" className="text-lg font-semibold">
-            ¿Qué servicio quieres?
+            {v.whatQuestion}
           </h2>
           <ul className="grid gap-2">
             {services.map((s) => (
@@ -170,11 +171,11 @@ function BookingFlow({ slug, profile }: { slug: string; profile: PublicProfile }
       {step === 'employee' && service && (
         <section aria-labelledby="step-employee" className="grid gap-3">
           <h2 id="step-employee" className="text-lg font-semibold">
-            ¿Con quién?
+            {v.who}
           </h2>
           <ul className="grid gap-2 sm:grid-cols-2">
             {[
-              { id: '', display_name: 'Cualquiera disponible' },
+              { id: '', display_name: v.anyResource },
               ...employees.filter((e) => service.employee_ids.includes(e.id)),
             ].map((e) => (
               <li key={e.id || 'any'}>
@@ -364,6 +365,7 @@ function DetailsStep({ slug, summary, input, onBooked, onSlotTaken }: DetailsSte
         >
           <Input type="email" autoComplete="email" {...register('email')} />
         </FormField>
+        <p className="text-sm text-muted-foreground">No pagas nada ahora: el pago se hace en el local.</p>
         <Button type="submit" disabled={isSubmitting} className="w-full">
           {isSubmitting ? 'Reservando…' : 'Confirmar reserva'}
         </Button>
@@ -372,7 +374,15 @@ function DetailsStep({ slug, summary, input, onBooked, onSlotTaken }: DetailsSte
   )
 }
 
-function Confirmation({ slug, booking }: { slug: string; booking: PublicBookingCreated }) {
+function Confirmation({
+  slug,
+  booking,
+  vocabulary: v,
+}: {
+  slug: string
+  booking: PublicBookingCreated
+  vocabulary: Vocabulary
+}) {
   const pending = booking.status === 'pending'
   const link = manageLink(slug, booking.id, booking.manage_token)
   return (
@@ -393,11 +403,11 @@ function Confirmation({ slug, booking }: { slug: string; booking: PublicBookingC
       </div>
       <dl className="grid gap-2 rounded-xl border bg-card p-4 text-sm">
         <div className="flex justify-between gap-4">
-          <dt className="text-muted-foreground">Servicio</dt>
+          <dt className="text-muted-foreground">{v.Service}</dt>
           <dd className="font-medium">{booking.service_name}</dd>
         </div>
         <div className="flex justify-between gap-4">
-          <dt className="text-muted-foreground">Profesional</dt>
+          <dt className="text-muted-foreground">{v.whoStep}</dt>
           <dd className="font-medium">{booking.employee_name}</dd>
         </div>
         <div className="flex justify-between gap-4">
@@ -409,6 +419,7 @@ function Confirmation({ slug, booking }: { slug: string; booking: PublicBookingC
           <dd className="font-medium">{formatMoney(booking.price_cents, booking.currency)}</dd>
         </div>
       </dl>
+      <p className="text-sm text-muted-foreground">El pago se hace en el local.</p>
       <p className="text-sm text-muted-foreground">
         Guarda este enlace para ver o cancelar tu reserva:{' '}
         <Link to={link} className="font-medium text-primary underline-offset-4 hover:underline">

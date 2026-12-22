@@ -1,11 +1,11 @@
-import { Clock, Pencil, Plus, Scissors, Trash2, Users } from 'lucide-react'
+import { Clock, Pencil, Plus, Scissors, Trash2, Trophy, Users } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/empty-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { useCanManage } from '@/features/auth/api'
+import { useCanManage, useVocabulary } from '@/features/auth/api'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { useTenant } from '@/features/tenant/api'
 import { ApiError } from '@/shared/api/client'
@@ -16,7 +16,8 @@ import { usePageTitle } from '@/shared/lib/use-page-title'
 import { ListSkeleton } from '@/components/list-skeleton'
 
 export function ServicesPage() {
-  usePageTitle('Servicios')
+  const v = useVocabulary()
+  usePageTitle(v.Services)
   const { data: services, isPending, isError } = useServices()
   const { data: tenant } = useTenant()
   const canManage = useCanManage()
@@ -35,7 +36,7 @@ export function ServicesPage() {
     if (!toDelete) return
     try {
       await deleteService.mutateAsync(toDelete.id)
-      toast.success('Servicio eliminado')
+      toast.success(v.serviceDeleted)
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : 'No se pudo eliminar')
     } finally {
@@ -47,29 +48,29 @@ export function ServicesPage() {
     <div className="grid gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Servicios</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{v.Services}</h1>
           <p className="text-sm text-muted-foreground">Lo que ofreces, con su precio y duración.</p>
         </div>
         {canManage && (
           <Button onClick={() => openForm(null)}>
             <Plus aria-hidden="true" />
-            Nuevo servicio
+            {v.newService}
           </Button>
         )}
       </div>
 
-      {isPending && <ListSkeleton label="Cargando servicios" />}
-      {isError && <FormAlert message="No se pudieron cargar los servicios." />}
+      {isPending && <ListSkeleton label={`Cargando ${v.services}`} />}
+      {isError && <FormAlert message={`No se pudo cargar la lista de ${v.services}.`} />}
 
       {services?.length === 0 && (
         <EmptyState
-          icon={Scissors}
-          title="Aún no tienes servicios"
-          description="Crea tu primer servicio para que tus clientes puedan reservarlo."
+          icon={v.courts ? Trophy : Scissors}
+          title={v.noServices}
+          description={v.firstService}
           action={
             canManage && (
               <Button variant="outline" onClick={() => openForm(null)}>
-                Crear servicio
+                {v.createService}
               </Button>
             )
           }
@@ -99,9 +100,7 @@ export function ServicesPage() {
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <Users aria-hidden="true" className="size-3.5" />
-                    {service.employee_ids.length === 1
-                      ? '1 empleado'
-                      : `${service.employee_ids.length} empleados`}
+                    {v.countResources(service.employee_ids.length)}
                   </span>
                 </p>
               </div>
@@ -136,7 +135,7 @@ export function ServicesPage() {
         open={toDelete !== null}
         onOpenChange={(open) => !open && setToDelete(null)}
         title={`¿Eliminar «${toDelete?.name ?? ''}»?`}
-        description="Se quitará también de los empleados que lo ofrecen. Si solo quieres dejar de ofrecerlo, desactívalo."
+        description={`Se quitará también de las fichas de ${v.resources} que la tienen asignada. Si solo quieres dejar de ofrecerla, desactívala.`}
         pending={deleteService.isPending}
         onConfirm={confirmDelete}
       />

@@ -6,7 +6,7 @@ const profileSchema = z.object({
   business: z.object({
     name: z.string(),
     slug: z.string(),
-    business_type: z.enum(['barbershop', 'hair_salon']),
+    business_type: z.enum(['barbershop', 'hair_salon', 'sports_court']),
     timezone: z.string(),
     currency: z.string(),
     max_advance_days: z.number().int(),

@@ -18,7 +18,7 @@ const features = [
   {
     icon: Globe,
     title: 'Tu página de reservas',
-    text: 'Una dirección propia (/b/tu-negocio) donde tus clientes eligen servicio, profesional y hora, sin descargar nada.',
+    text: 'Una dirección propia (/b/tu-negocio) donde tus clientes eligen qué reservar, con quién o en qué cancha, y a qué hora, sin descargar nada.',
   },
   {
     icon: CalendarCheck,
@@ -33,7 +33,7 @@ const features = [
   {
     icon: UsersRound,
     title: 'Tu equipo, cada uno con su agenda',
-    text: 'Invita a tus empleados: cada uno ve y gestiona sus propias citas desde su cuenta.',
+    text: 'Invita a tu equipo: cada profesional gestiona sus citas y, en canchas, recepción lleva todas las reservas.',
   },
   {
     icon: BarChart3,
@@ -48,8 +48,14 @@ const features = [
 ]
 
 const steps = [
-  { title: 'Crea tu cuenta', text: 'Registra tu barbería o peluquería en un par de minutos.' },
-  { title: 'Configura', text: 'Añade servicios, precios, tu equipo y el horario del local.' },
+  {
+    title: 'Crea tu cuenta',
+    text: 'Registra tu barbería, peluquería o canchas deportivas en un par de minutos.',
+  },
+  {
+    title: 'Configura',
+    text: 'Añade servicios o modalidades, precios, tu equipo o tus canchas y el horario del local.',
+  },
   { title: 'Comparte tu enlace', text: 'Tus clientes reservan solos; tú lo ves todo en tu agenda.' },
 ]
 
@@ -88,7 +94,9 @@ export function HomePage() {
         {/* Portada */}
         <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 md:grid-cols-2 md:py-24">
           <div className="grid gap-6">
-            <p className="text-sm font-medium text-primary">Para barberías y peluquerías</p>
+            <p className="text-sm font-medium text-primary">
+              Para barberías, peluquerías y canchas deportivas
+            </p>
             <h1 className="text-4xl font-semibold tracking-tight text-balance md:text-5xl">
               Tu agenda llena, sin llamadas ni reservas dobles
             </h1>

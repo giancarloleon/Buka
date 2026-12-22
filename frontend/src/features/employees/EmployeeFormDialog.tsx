@@ -17,6 +17,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { useVocabulary } from '@/features/auth/api'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { PlanLimitLink } from '@/features/billing/PlanLimitLink'
 import type { Service } from '@/features/services/api'
@@ -41,14 +42,13 @@ type Props = {
 }
 
 export function EmployeeFormDialog({ open, onOpenChange, employee, services, branchId }: Props) {
+  const v = useVocabulary()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{employee ? 'Editar empleado' : 'Nuevo empleado'}</DialogTitle>
-          <DialogDescription>
-            Los clientes podrán elegirle al reservar los servicios que realiza.
-          </DialogDescription>
+          <DialogTitle>{employee ? v.editResource : v.newResource}</DialogTitle>
+          <DialogDescription>{v.resourceDialogHint}</DialogDescription>
         </DialogHeader>
         {/* Se monta de nuevo en cada apertura: el formulario empieza siempre limpio. */}
         {open && (
@@ -71,6 +71,7 @@ function EmployeeForm({
   onDone,
 }: Omit<Props, 'open' | 'onOpenChange'> & { onDone: () => void }) {
   const save = useSaveEmployee()
+  const v = useVocabulary()
   const [formError, setFormError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<unknown>(null)
   const {
@@ -94,7 +95,7 @@ function EmployeeForm({
     setFormError(null)
     try {
       await save.mutateAsync({ ...(employee ? { id: employee.id } : {}), branch_id: branchId, ...values })
-      toast.success(employee ? 'Empleado actualizado' : 'Empleado añadido')
+      toast.success(employee ? v.resourceUpdated : v.resourceAdded)
       onDone()
     } catch (error) {
       setSubmitError(error)
@@ -108,25 +109,28 @@ function EmployeeForm({
         <PlanLimitLink error={submitError} />
       </FormAlert>
       <FormField label="Nombre visible" error={errors.display_name?.message}>
-        <Input placeholder="Luis" {...register('display_name')} />
+        <Input placeholder={v.courts ? 'Cancha 1' : 'Luis'} {...register('display_name')} />
       </FormField>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Email (opcional)" error={errors.email?.message}>
-          <Input type="email" autoComplete="off" {...register('email')} />
-        </FormField>
-        <FormField label="Teléfono (opcional)" error={errors.phone?.message}>
-          <Input type="tel" autoComplete="off" {...register('phone')} />
-        </FormField>
-      </div>
+      {/* Una cancha no tiene email ni teléfono propios. */}
+      {!v.courts && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField label="Email (opcional)" error={errors.email?.message}>
+            <Input type="email" autoComplete="off" {...register('email')} />
+          </FormField>
+          <FormField label="Teléfono (opcional)" error={errors.phone?.message}>
+            <Input type="tel" autoComplete="off" {...register('phone')} />
+          </FormField>
+        </div>
+      )}
 
       <Controller
         control={control}
         name="service_ids"
         render={({ field }) => (
           <fieldset className="grid gap-2">
-            <legend className="mb-1 text-sm font-medium">Servicios que realiza</legend>
+            <legend className="mb-1 text-sm font-medium">{v.resourceServices}</legend>
             {services.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Primero crea algún servicio.</p>
+              <p className="text-sm text-muted-foreground">{v.firstServiceNeeded}</p>
             ) : (
               <div className="grid gap-2 sm:grid-cols-2">
                 {services.map((service) => {
