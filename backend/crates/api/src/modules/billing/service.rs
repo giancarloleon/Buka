@@ -110,6 +110,16 @@ pub async fn ensure_team_accounts(conn: &mut PgConnection, tenant_id: Uuid) -> A
     )))
 }
 
+/// Antes de calcular la analítica avanzada del panel (F8).
+pub async fn ensure_analytics(conn: &mut PgConnection, tenant_id: Uuid) -> AppResult<()> {
+    if effective_plan(conn, tenant_id).await?.limits().analytics {
+        return Ok(());
+    }
+    Err(AppError::PlanLimit(format!(
+        "El plan Free no incluye la analítica avanzada. {UPGRADE_HINT}"
+    )))
+}
+
 /// Cambio de plan hecho por el operador o, en el futuro, por la pasarela de pago.
 #[derive(Clone, Copy, Debug)]
 pub enum Change {

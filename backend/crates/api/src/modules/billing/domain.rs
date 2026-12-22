@@ -102,6 +102,8 @@ pub struct Limits {
     pub team_accounts: bool,
     /// Envía recordatorios antes de las citas.
     pub reminders: bool,
+    /// Analítica avanzada del panel: ocupación, clientes y canales (F8).
+    pub analytics: bool,
 }
 
 impl Plan {
@@ -112,12 +114,14 @@ impl Plan {
                 max_monthly_bookings: Some(50),
                 team_accounts: false,
                 reminders: false,
+                analytics: false,
             },
             Plan::Pro => Limits {
                 max_active_employees: None,
                 max_monthly_bookings: None,
                 team_accounts: true,
                 reminders: true,
+                analytics: true,
             },
         }
     }

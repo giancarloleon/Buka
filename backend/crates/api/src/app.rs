@@ -96,6 +96,7 @@ const REQUEST_ID_HEADER: HeaderName = HeaderName::from_static("x-request-id");
         modules::series::handlers::list,
         modules::series::handlers::cancel,
         modules::dashboard::summary,
+        modules::analytics::occupancy,
         auth::handlers::tenants,
         auth::handlers::switch_tenant,
         modules::team::handlers::list_members,
@@ -140,6 +141,7 @@ pub fn build(state: AppState) -> Router {
         .merge(modules::bookings::router())
         .merge(modules::series::router())
         .merge(modules::dashboard::router())
+        .merge(modules::analytics::router())
         .merge(modules::team::router(state.config.trust_proxy_headers))
         .merge(modules::public::router(state.config.trust_proxy_headers))
         .layer(middleware::from_fn(auth::csrf::require_csrf));

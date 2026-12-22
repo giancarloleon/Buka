@@ -1,5 +1,6 @@
 //! Módulos de dominio. Cada uno expone un `router()` que se monta en `app.rs`.
 
+pub mod analytics;
 pub mod auth;
 pub mod availability;
 pub mod billing;

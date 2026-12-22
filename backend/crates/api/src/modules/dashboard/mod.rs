@@ -31,6 +31,20 @@ pub struct SummaryQuery {
     pub to_date: NaiveDate,
 }
 
+impl SummaryQuery {
+    /// Rango de como mucho [`MAX_DAYS`] días, con `to_date` ≥ `from_date`.
+    pub fn validate(&self) -> AppResult<()> {
+        if self.to_date < self.from_date
+            || self.to_date - self.from_date >= Duration::days(MAX_DAYS)
+        {
+            return Err(AppError::BadRequest(format!(
+                "Rango no válido: `to_date` debe ser igual o posterior a `from_date` y como mucho {MAX_DAYS} días"
+            )));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
 pub struct Totals {
     /// Todas las reservas del periodo (cualquier estado).
@@ -92,11 +106,7 @@ pub async fn summary(
     ApiQuery(q): ApiQuery<SummaryQuery>,
 ) -> AppResult<Json<Summary>> {
     ctx.require(Permission::ReportsRead)?;
-    if q.to_date < q.from_date || q.to_date - q.from_date >= Duration::days(MAX_DAYS) {
-        return Err(AppError::BadRequest(format!(
-            "Rango no válido: `to_date` debe ser igual o posterior a `from_date` y como mucho {MAX_DAYS} días"
-        )));
-    }
+    q.validate()?;
     let mut tx = ctx.begin(&s.db).await?;
     let result = load(&mut tx, ctx.tenant_id, q.from_date, q.to_date).await?;
     tx.commit().await?;

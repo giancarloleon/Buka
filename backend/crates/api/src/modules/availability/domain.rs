@@ -45,18 +45,38 @@ pub struct DayRequest<'a> {
 /// Ventanas de trabajo del día como instantes UTC, junto a sus límites locales
 /// (los locales sirven para generar la rejilla).
 fn working_windows(req: &DayRequest<'_>) -> Vec<(LocalWindow, Span)> {
-    let windows = match req.schedule {
-        Some(schedule) => intersect(req.business, schedule),
-        None => req.business.to_vec(),
+    resolve_windows(req.tz, req.date, req.business, req.schedule)
+}
+
+fn resolve_windows(
+    tz: Tz,
+    date: NaiveDate,
+    business: &[LocalWindow],
+    schedule: Option<&[LocalWindow]>,
+) -> Vec<(LocalWindow, Span)> {
+    let windows = match schedule {
+        Some(schedule) => intersect(business, schedule),
+        None => business.to_vec(),
     };
     windows
         .into_iter()
         .filter_map(|(open, close)| {
-            let start = resolve_bound(req.tz, req.date.and_time(open))?;
-            let end = resolve_bound(req.tz, req.date.and_time(close))?;
+            let start = resolve_bound(tz, date.and_time(open))?;
+            let end = resolve_bound(tz, date.and_time(close))?;
             Some(((open, close), (start, end)))
         })
         .collect()
+}
+
+/// Ventanas de trabajo de un día como instantes UTC: horario del local ∩ horario
+/// del empleado (si tiene). Las usa también la analítica de ocupación (F8.1).
+pub fn working_spans(
+    tz: Tz,
+    date: NaiveDate,
+    business: &[LocalWindow],
+    schedule: Option<&[LocalWindow]>,
+) -> Vec<Span> {
+    resolve_windows(tz, date, business, schedule).into_iter().map(|(_, span)| span).collect()
 }
 
 /// Motivo por el que una hora concreta no se puede reservar.
@@ -156,7 +176,7 @@ fn resolve_exact(tz: Tz, local: NaiveDateTime) -> Option<DateTime<Utc>> {
 
 /// Como `resolve_exact`, pero si la hora cae en el salto de primavera se usa
 /// el primer instante válido posterior (los saltos duran como mucho una hora).
-fn resolve_bound(tz: Tz, local: NaiveDateTime) -> Option<DateTime<Utc>> {
+pub fn resolve_bound(tz: Tz, local: NaiveDateTime) -> Option<DateTime<Utc>> {
     resolve_exact(tz, local)
         .or_else(|| (1..=60).find_map(|m| resolve_exact(tz, local + Duration::minutes(m))))
 }
