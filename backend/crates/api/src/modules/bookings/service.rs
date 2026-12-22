@@ -208,7 +208,8 @@ pub async fn create_booking(
             ends_at,
             occupied_until: ends_at + day.service.buffer(),
             status: BookingStatus::initial(day.settings.require_booking_approval),
-            price_cents: day.service.price_cents,
+            // Tarifa de la franja en la que empieza (o el precio base), congelada en la reserva.
+            price_cents: day.price_at(placement.starts_at, day.tz_of(placement.employee_id)),
             currency: &day.settings.currency,
             notes: input.notes,
             created_by: match input.channel {

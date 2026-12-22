@@ -13,7 +13,10 @@ use super::{
     domain::{DayRequest, LocalWindow, Span, available_starts},
     dto::{AvailabilityResponse, Slot},
 };
-use crate::error::{AppError, AppResult, FieldError};
+use crate::{
+    error::{AppError, AppResult, FieldError},
+    modules::services::domain::{Rate, price_at},
+};
 
 #[derive(sqlx::FromRow)]
 pub struct Settings {
@@ -59,6 +62,8 @@ pub struct DayContext {
     pub settings: Settings,
     pub service: ServiceInfo,
     pub employees: Vec<EmployeeDay>,
+    /// Tarifas por franja del servicio para el día de la semana de `date` (F7.2).
+    pub rates: Vec<Rate>,
 }
 
 impl DayContext {
@@ -86,6 +91,24 @@ impl DayContext {
 
     pub fn earliest_for_customers(&self, now: DateTime<Utc>) -> DateTime<Utc> {
         now + Duration::minutes(i64::from(self.settings.min_advance_minutes))
+    }
+
+    /// Precio de una reserva que empieza en `start` (hora local de `tz`): la franja que
+    /// la contiene o el precio base del servicio.
+    pub fn price_at(&self, start: DateTime<Utc>, tz: Tz) -> i64 {
+        let local = start.with_timezone(&tz);
+        let weekday = i16::try_from(local.weekday().number_from_monday()).unwrap_or(1);
+        price_at(self.service.price_cents, &self.rates, weekday, local.time())
+    }
+
+    /// Zona horaria del empleado (o de la empresa si no está en la lista).
+    pub fn tz_of(&self, employee_id: Uuid) -> Tz {
+        self.employees
+            .iter()
+            .find(|e| e.id == employee_id)
+            .map(|e| e.tz)
+            .or_else(|| self.settings.timezone.parse().ok())
+            .unwrap_or(chrono_tz::UTC)
     }
 }
 
@@ -163,11 +186,29 @@ pub async fn load_day(
     .fetch_all(&mut *conn)
     .await?;
 
+    let weekday = i16::try_from(date.weekday().number_from_monday()).unwrap_or(1);
+    let rates: Vec<Rate> = sqlx::query_as::<_, (i16, NaiveTime, NaiveTime, i64)>(
+        "SELECT weekday, starts_at, ends_at, price_cents FROM service_rates
+         WHERE tenant_id = $1 AND service_id = $2 AND weekday = $3",
+    )
+    .bind(tenant_id)
+    .bind(service_id)
+    .bind(weekday)
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .map(|(weekday, starts_at, ends_at, price_cents)| Rate {
+        weekday,
+        starts_at,
+        ends_at,
+        price_cents,
+    })
+    .collect();
+
     if rows.is_empty() {
-        return Ok(DayContext { date, settings, service, employees: Vec::new() });
+        return Ok(DayContext { date, settings, service, employees: Vec::new(), rates });
     }
 
-    let weekday = i16::try_from(date.weekday().number_from_monday()).unwrap_or(1);
     let branch_ids: Vec<Uuid> = rows.iter().map(|e| e.branch_id).collect();
     let employee_ids: Vec<Uuid> = rows.iter().map(|e| e.id).collect();
 
@@ -248,7 +289,7 @@ pub async fn load_day(
                 .collect(),
         });
     }
-    Ok(DayContext { date, settings, service, employees })
+    Ok(DayContext { date, settings, service, employees, rates })
 }
 
 pub struct Query {
@@ -288,6 +329,7 @@ pub async fn compute(
         .map(|(starts_at, employee_ids)| Slot {
             starts_at,
             ends_at: starts_at + duration,
+            price_cents: day.price_at(starts_at, day.tz_of(employee_ids[0])),
             employee_ids,
         })
         .collect();

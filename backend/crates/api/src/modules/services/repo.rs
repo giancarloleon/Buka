@@ -3,7 +3,7 @@
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::dto::{CreateServiceRequest, ServiceResponse, UpdateServiceRequest};
+use super::dto::{CreateServiceRequest, ServiceRate, ServiceResponse, UpdateServiceRequest};
 
 /// SELECT común: el servicio con la lista de empleados que lo ofrecen.
 const SELECT: &str = "
@@ -94,4 +94,47 @@ pub async fn delete(conn: &mut PgConnection, tenant_id: Uuid, id: Uuid) -> sqlx:
         .execute(conn)
         .await?;
     Ok(result.rows_affected() == 1)
+}
+
+pub async fn rates(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    service_id: Uuid,
+) -> sqlx::Result<Vec<ServiceRate>> {
+    sqlx::query_as(
+        "SELECT weekday, starts_at, ends_at, price_cents FROM service_rates
+         WHERE tenant_id = $1 AND service_id = $2 ORDER BY weekday, starts_at",
+    )
+    .bind(tenant_id)
+    .bind(service_id)
+    .fetch_all(conn)
+    .await
+}
+
+pub async fn replace_rates(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    service_id: Uuid,
+    rates: &[ServiceRate],
+) -> sqlx::Result<()> {
+    sqlx::query("DELETE FROM service_rates WHERE tenant_id = $1 AND service_id = $2")
+        .bind(tenant_id)
+        .bind(service_id)
+        .execute(&mut *conn)
+        .await?;
+    for r in rates {
+        sqlx::query(
+            "INSERT INTO service_rates (tenant_id, service_id, weekday, starts_at, ends_at, price_cents)
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(tenant_id)
+        .bind(service_id)
+        .bind(r.weekday)
+        .bind(r.starts_at)
+        .bind(r.ends_at)
+        .bind(r.price_cents)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
 }

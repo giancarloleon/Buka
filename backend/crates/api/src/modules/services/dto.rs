@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -69,4 +69,40 @@ pub struct UpdateServiceRequest {
 pub struct ServiceEmployeesRequest {
     #[validate(length(max = 500, message = "Demasiados empleados"))]
     pub employee_ids: Vec<Uuid>,
+}
+
+/// Franja con precio propio. Fuera de las franjas se cobra el precio base del servicio.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema, sqlx::FromRow)]
+#[serde(deny_unknown_fields)]
+pub struct ServiceRate {
+    /// 1 = lunes … 7 = domingo.
+    pub weekday: i16,
+    /// Hora local de inicio de la reserva desde la que se aplica (incluida).
+    #[serde(with = "crate::serde_time")]
+    #[schema(value_type = String, example = "18:00")]
+    pub starts_at: NaiveTime,
+    /// Hasta esta hora (excluida).
+    #[serde(with = "crate::serde_time")]
+    #[schema(value_type = String, example = "23:00")]
+    pub ends_at: NaiveTime,
+    pub price_cents: i64,
+}
+
+impl From<ServiceRate> for super::domain::Rate {
+    fn from(r: ServiceRate) -> Self {
+        Self {
+            weekday: r.weekday,
+            starts_at: r.starts_at,
+            ends_at: r.ends_at,
+            price_cents: r.price_cents,
+        }
+    }
+}
+
+/// Tarifas completas de un servicio: sustituyen a las anteriores. Vacía = siempre el precio base.
+/// Las reglas se validan en `domain::validate_rates`.
+#[derive(Debug, Deserialize, Serialize, Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ServiceRates {
+    pub rates: Vec<ServiceRate>,
 }

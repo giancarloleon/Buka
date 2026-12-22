@@ -34,6 +34,9 @@ pub struct PublicService {
     pub name: String,
     pub description: Option<String>,
     pub price_cents: i64,
+    /// Precio mínimo y máximo contando las tarifas por franja (iguales a `price_cents` si no hay).
+    pub min_price_cents: i64,
+    pub max_price_cents: i64,
     pub duration_minutes: i32,
     /// Empleados que lo realizan (solo activos).
     pub employee_ids: Vec<Uuid>,

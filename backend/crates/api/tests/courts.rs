@@ -202,3 +202,124 @@ async fn front_desk_is_isolated_per_business(pool: PgPool) {
     let res = book(&mut desk, &sa, &sb.courts[0], "19:00").await;
     assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{:?}", res.body);
 }
+
+// --- Tarifas por franja (F7.2) --------------------------------------------------------
+
+/// Noches (18:00–23:00) a S/ 90 todos los días; el resto, el precio base (S/ 80).
+fn night_rates() -> Value {
+    let rates: Vec<Value> = (1..=7)
+        .map(|d| json!({"weekday": d, "starts_at": "18:00", "ends_at": "23:00", "price_cents": 9000}))
+        .collect();
+    json!({ "rates": rates })
+}
+
+async fn put_rates(client: &mut Client<'_>, service: &str, body: Value) -> TestResponse {
+    client.send(Method::PUT, &format!("/api/v1/services/{service}/rates"), Some(body), true).await
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn time_band_rates_price_slots_and_freeze_in_bookings(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let mut owner = app.client();
+    let s = setup(&mut owner, "golazo").await;
+    let res = put_rates(&mut owner, &s.service, night_rates()).await;
+    assert_eq!(res.status, StatusCode::OK, "{:?}", res.body);
+    assert_eq!(res.body["rates"].as_array().map(Vec::len), Some(7));
+    let read = owner.get(&format!("/api/v1/services/{}/rates", s.service)).await;
+    assert_eq!(
+        read.body["rates"][0],
+        json!({"weekday": 1, "starts_at": "18:00", "ends_at": "23:00", "price_cents": 9000})
+    );
+
+    // Cada hora libre lleva su precio.
+    let slots = owner
+        .get(&format!("/api/v1/availability?service_id={}&date={}", s.service, day(3)))
+        .await
+        .body["slots"]
+        .as_array()
+        .expect("slots")
+        .clone();
+    let price_at = |hour: &str| {
+        slots
+            .iter()
+            .find(|x| {
+                let t: chrono::DateTime<Utc> =
+                    x["starts_at"].as_str().expect("t").parse().expect("fecha");
+                t.with_timezone(&chrono_tz::America::Lima).format("%H:%M").to_string() == hour
+            })
+            .map(|x| x["price_cents"].clone())
+    };
+    assert_eq!(price_at("17:00"), Some(json!(8000)));
+    assert_eq!(price_at("18:00"), Some(json!(9000)));
+
+    // La reserva congela el precio de su franja, también desde la página pública.
+    let day_booking = book(&mut owner, &s, &s.courts[0], "10:00").await;
+    assert_eq!(day_booking.body["price_cents"], 8000);
+    let night = book(&mut owner, &s, &s.courts[0], "19:00").await;
+    assert_eq!(night.body["price_cents"], 9000);
+    let public = app
+        .client()
+        .post(
+            "/api/v1/public/golazo/bookings",
+            json!({"service_id": s.service, "starts_at": format!("{}T20:00", day(3)),
+                   "customer": {"full_name": "Ana", "phone": "+51 999 222 333"}}),
+        )
+        .await;
+    assert_eq!(public.status, StatusCode::CREATED, "{:?}", public.body);
+    assert_eq!(public.body["price_cents"], 9000);
+
+    // Cambiar las tarifas no toca las reservas ya hechas.
+    assert_eq!(
+        put_rates(&mut owner, &s.service, json!({"rates": []})).await.status,
+        StatusCode::OK
+    );
+    let id = night.body["id"].as_str().expect("id");
+    assert_eq!(owner.get(&format!("/api/v1/bookings/{id}")).await.body["price_cents"], 9000);
+
+    // La página pública anuncia el rango de precios.
+    put_rates(&mut owner, &s.service, night_rates()).await;
+    let profile = app.client().get("/api/v1/public/golazo").await.body;
+    assert_eq!(profile["services"][0]["min_price_cents"], 8000);
+    assert_eq!(profile["services"][0]["max_price_cents"], 9000);
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn rates_are_validated_permissioned_and_isolated(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let mut owner = app.client();
+    let s = setup(&mut owner, "golazo").await;
+
+    let overlap = json!({"rates": [
+        {"weekday": 1, "starts_at": "08:00", "ends_at": "19:00", "price_cents": 6000},
+        {"weekday": 1, "starts_at": "18:00", "ends_at": "23:00", "price_cents": 9000}]});
+    let res = put_rates(&mut owner, &s.service, overlap).await;
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(res.error_fields(), ["rates[1]"]);
+    let bad = json!({"rates": [{"weekday": 9, "starts_at": "08:00", "ends_at": "07:00", "price_cents": -1}]});
+    assert_eq!(
+        put_rates(&mut owner, &s.service, bad).await.status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+
+    // Recepción reserva, pero no cambia precios.
+    insert_member(&pool, &s.tenant.to_string(), "recepcion@example.com", "employee").await;
+    let mut desk = app.client();
+    login(&mut desk, "recepcion@example.com", "una-clave-segura").await;
+    assert_eq!(put_rates(&mut desk, &s.service, night_rates()).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        desk.get(&format!("/api/v1/services/{}/rates", s.service)).await.status,
+        StatusCode::OK
+    );
+
+    // Otro negocio no ve ni toca las tarifas de este.
+    let mut other = app.client();
+    setup(&mut other, "chanchita").await;
+    assert_eq!(
+        other.get(&format!("/api/v1/services/{}/rates", s.service)).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        put_rates(&mut other, &s.service, night_rates()).await.status,
+        StatusCode::NOT_FOUND
+    );
+}

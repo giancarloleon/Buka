@@ -68,6 +68,8 @@ const REQUEST_ID_HEADER: HeaderName = HeaderName::from_static("x-request-id");
         modules::services::handlers::update,
         modules::services::handlers::delete,
         modules::services::handlers::put_employees,
+        modules::services::handlers::get_rates,
+        modules::services::handlers::put_rates,
         modules::employees::handlers::list,
         modules::employees::handlers::create,
         modules::employees::handlers::get,

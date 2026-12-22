@@ -58,7 +58,14 @@ pub async fn services(
     tenant_id: Uuid,
 ) -> sqlx::Result<Vec<PublicService>> {
     sqlx::query_as(
-        "SELECT s.id, s.name, s.description, s.price_cents, s.duration_minutes,
+        "SELECT s.id, s.name, s.description, s.price_cents,
+                LEAST(s.price_cents, (SELECT min(r.price_cents) FROM service_rates r
+                                      WHERE r.tenant_id = s.tenant_id AND r.service_id = s.id))
+                    AS min_price_cents,
+                GREATEST(s.price_cents, (SELECT max(r.price_cents) FROM service_rates r
+                                         WHERE r.tenant_id = s.tenant_id AND r.service_id = s.id))
+                    AS max_price_cents,
+                s.duration_minutes,
                 array_agg(e.id ORDER BY e.id) AS employee_ids
          FROM services s
          JOIN employee_services es ON es.tenant_id = s.tenant_id AND es.service_id = s.id

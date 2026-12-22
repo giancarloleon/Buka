@@ -19,6 +19,8 @@ pub struct Slot {
     pub starts_at: DateTime<Utc>,
     /// Fin del servicio (sin la limpieza, que no ve el cliente).
     pub ends_at: DateTime<Utc>,
+    /// Precio de empezar a esta hora: tarifa de la franja o precio base (F7.2).
+    pub price_cents: i64,
     /// Empleados libres a esa hora.
     pub employee_ids: Vec<Uuid>,
 }
