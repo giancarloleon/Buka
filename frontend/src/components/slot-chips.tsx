@@ -7,10 +7,12 @@ type Props = {
   onChange: (time: string) => void
   label: string
   size?: 'sm' | 'lg'
+  /** Precio ya formateado por hora, si cambia según la franja. */
+  prices?: Record<string, string>
 }
 
 /** Horas disponibles como grupo de opciones accesible (radiogroup). */
-export function SlotChips({ times, value, onChange, label, size = 'sm' }: Props) {
+export function SlotChips({ times, value, onChange, label, size = 'sm', prices }: Props) {
   return (
     <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
       {times.map((time) => (
@@ -19,6 +21,7 @@ export function SlotChips({ times, value, onChange, label, size = 'sm' }: Props)
           type="button"
           role="radio"
           aria-checked={value === time}
+          aria-label={prices?.[time] ? `${time}, ${prices[time]}` : undefined}
           onClick={() => onChange(time)}
           className={cn(
             'rounded-md border font-medium tabular-nums transition-colors',
@@ -29,7 +32,14 @@ export function SlotChips({ times, value, onChange, label, size = 'sm' }: Props)
               : 'bg-background hover:bg-accent hover:text-accent-foreground',
           )}
         >
-          {time}
+          {prices?.[time] ? (
+            <span className="grid leading-tight">
+              <span>{time}</span>
+              <span className="text-xs font-normal opacity-80">{prices[time]}</span>
+            </span>
+          ) : (
+            time
+          )}
         </button>
       ))}
     </div>

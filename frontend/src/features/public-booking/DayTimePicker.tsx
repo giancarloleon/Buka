@@ -5,6 +5,7 @@ import { SlotChips } from '@/components/slot-chips'
 import { Button } from '@/components/ui/button'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { addDays, formatTime, todayIn } from '@/shared/lib/datetime'
+import { formatMoney } from '@/shared/lib/money'
 import { usePublicAvailability, usePublicAvailableDays } from './api'
 import { dayPart } from './opening'
 
@@ -19,6 +20,8 @@ export type DayTimePickerProps = {
   time: string
   onDate: (date: string) => void
   onTime: (time: string) => void
+  /** Con tarifas por franja: moneda para mostrar el precio de cada hora. */
+  priceCurrency?: string
 }
 
 const PAGE = 7
@@ -53,6 +56,7 @@ export function DayTimePicker({
   time,
   onDate,
   onTime,
+  priceCurrency,
 }: DayTimePickerProps) {
   const today = todayIn(timezone)
   const lastDay = addDays(today, maxDays)
@@ -74,6 +78,17 @@ export function DayTimePicker({
   const available = dayData ? new Set(dayData.available) : null
   const { data, isFetching, isError } = usePublicAvailability(slug, { serviceId, date, ...employee })
   const times = data?.slots.map((s) => formatTime(s.starts_at, data.timezone)) ?? []
+  const prices =
+    priceCurrency && data
+      ? Object.fromEntries(
+          data.slots
+            .filter((s) => s.price_cents !== undefined)
+            .map((s) => [
+              formatTime(s.starts_at, data.timezone),
+              formatMoney(s.price_cents ?? 0, priceCurrency),
+            ]),
+        )
+      : undefined
 
   // El día elegido no tiene horas (p. ej. hoy ya tarde): saltar al primero de la semana que sí tenga.
   const dateInPage = date >= pageStart && date <= pageEnd
@@ -182,6 +197,7 @@ export function DayTimePicker({
                   onChange={onTime}
                   label={`Horas libres ${part.label.toLowerCase()}`}
                   size="lg"
+                  prices={prices}
                 />
               </div>
             )

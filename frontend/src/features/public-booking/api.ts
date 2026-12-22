@@ -19,6 +19,9 @@ const profileSchema = z.object({
       name: z.string(),
       description: z.string().nullable(),
       price_cents: z.number().int(),
+      /** Rango con las tarifas por franja (sin franjas, igual a `price_cents`). */
+      min_price_cents: z.number().int().optional(),
+      max_price_cents: z.number().int().optional(),
       duration_minutes: z.number().int(),
       employee_ids: z.array(z.string()),
     }),
@@ -34,7 +37,15 @@ export type PublicService = PublicProfile['services'][number]
 const availabilitySchema = z.object({
   date: z.string(),
   timezone: z.string(),
-  slots: z.array(z.object({ starts_at: z.string(), ends_at: z.string(), employee_ids: z.array(z.string()) })),
+  slots: z.array(
+    z.object({
+      starts_at: z.string(),
+      ends_at: z.string(),
+      employee_ids: z.array(z.string()),
+      /** Precio de empezar a esa hora (tarifa de la franja o precio base). */
+      price_cents: z.number().int().optional(),
+    }),
+  ),
 })
 
 export const publicBookingSchema = z.object({

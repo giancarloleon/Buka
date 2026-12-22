@@ -61,3 +61,35 @@ export function invalidateCatalog(queryClient: ReturnType<typeof useQueryClient>
     queryClient.invalidateQueries({ queryKey: ['employees'] }),
   ])
 }
+
+// --- Tarifas por franja (F7.2) ---------------------------------------------------
+
+export const rateSchema = z.object({
+  weekday: z.number().int(),
+  starts_at: z.string(),
+  ends_at: z.string(),
+  price_cents: z.number().int(),
+})
+export type Rate = z.infer<typeof rateSchema>
+const ratesSchema = z.object({ rates: z.array(rateSchema) })
+
+export function useServiceRates(serviceId: string | undefined) {
+  return useQuery({
+    queryKey: ['services', serviceId, 'rates'],
+    queryFn: () => apiRequest(`/api/v1/services/${serviceId}/rates`, ratesSchema),
+    enabled: Boolean(serviceId),
+  })
+}
+
+export function useSaveServiceRates(serviceId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (rates: Rate[]) =>
+      apiRequest(`/api/v1/services/${serviceId}/rates`, ratesSchema, { method: 'PUT', body: { rates } }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(['services', serviceId, 'rates'], data)
+      // Las horas libres muestran el precio de cada franja.
+      return queryClient.invalidateQueries({ queryKey: ['availability'] })
+    },
+  })
+}

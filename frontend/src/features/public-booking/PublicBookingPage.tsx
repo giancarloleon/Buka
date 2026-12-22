@@ -10,13 +10,15 @@ import { Input } from '@/components/ui/input'
 import { FormAlert } from '@/features/auth/components/FormAlert'
 import { ApiError } from '@/shared/api/client'
 import { applyServerErrors } from '@/shared/forms/server-errors'
-import { formatDateTime, todayIn } from '@/shared/lib/datetime'
+import { formatDateTime, formatTime, todayIn } from '@/shared/lib/datetime'
 import { formatMoney } from '@/shared/lib/money'
 import {
   type PublicBookingCreated,
   type PublicProfile,
+  type PublicService,
   manageLink,
   useCreatePublicBooking,
+  usePublicAvailability,
   usePublicProfile,
 } from './api'
 import { type Vocabulary, vocabularyFor } from '@/shared/lib/vocabulary'
@@ -69,6 +71,8 @@ function BookingFlow({ slug, profile }: { slug: string; profile: PublicProfile }
   const [employeeId, setEmployeeId] = useState('') // '' = cualquiera
   const [date, setDate] = useState(() => todayIn(business.timezone))
   const [time, setTime] = useState('')
+  // Precio de la hora elegida (con tarifas por franja puede no ser el base).
+  const [slotPrice, setSlotPrice] = useState<number | null>(null)
   const [created, setCreated] = useState<PublicBookingCreated | null>(null)
 
   const service = services.find((s) => s.id === serviceId)
@@ -158,8 +162,14 @@ function BookingFlow({ slug, profile }: { slug: string; profile: PublicProfile }
                       {s.duration_minutes} min
                     </span>
                   </span>
-                  <span className="font-semibold tabular-nums">
-                    {formatMoney(s.price_cents, business.currency)}
+                  <span className="text-right font-semibold tabular-nums">
+                    {hasRates(s) && (
+                      <span className="block text-xs font-normal text-muted-foreground">desde</span>
+                    )}
+                    {formatMoney(
+                      hasRates(s) ? (s.min_price_cents ?? s.price_cents) : s.price_cents,
+                      business.currency,
+                    )}
                   </span>
                 </button>
               </li>
@@ -216,10 +226,15 @@ function BookingFlow({ slug, profile }: { slug: string; profile: PublicProfile }
             setTime('')
           }}
           onTime={setTime}
-          onNext={() => setStep('details')}
+          priceCurrency={hasRates(service) ? business.currency : undefined}
+          onNext={(price) => {
+            setSlotPrice(price)
+            setStep('details')
+          }}
           summary={{
             service: service.name,
-            price: formatMoney(service.price_cents, business.currency),
+            basePrice: service.price_cents,
+            currency: business.currency,
             minutes: service.duration_minutes,
             employee: employeeName,
           }}
@@ -229,7 +244,7 @@ function BookingFlow({ slug, profile }: { slug: string; profile: PublicProfile }
       {step === 'details' && service && time && (
         <DetailsStep
           slug={slug}
-          summary={`${service.name} · ${employeeName} · ${longDate(date)}, ${time} · ${formatMoney(service.price_cents, business.currency)}`}
+          summary={`${service.name} · ${employeeName} · ${longDate(date)}, ${time} · ${formatMoney(slotPrice ?? service.price_cents, business.currency)}`}
           input={{
             service_id: service.id,
             ...(employeeId ? { employee_id: employeeId } : {}),
@@ -256,12 +271,25 @@ function longDate(date: string) {
   }).format(new Date(`${date}T12:00:00Z`))
 }
 
+/** El precio cambia según la hora (tarifas por franja). */
+function hasRates(s: PublicService) {
+  return (s.min_price_cents ?? s.price_cents) !== (s.max_price_cents ?? s.price_cents)
+}
+
 type TimeStepProps = DayTimePickerProps & {
-  onNext: () => void
-  summary: { service: string; price: string; minutes: number; employee: string }
+  onNext: (priceCents: number) => void
+  summary: { service: string; basePrice: number; currency: string; minutes: number; employee: string }
 }
 
 function TimeStep({ onNext, summary, ...picker }: TimeStepProps) {
+  // Misma consulta que el selector (la caché la comparte): precio de la hora elegida.
+  const { data } = usePublicAvailability(picker.slug, {
+    serviceId: picker.serviceId,
+    date: picker.date,
+    ...(picker.employeeId ? { employeeId: picker.employeeId } : {}),
+  })
+  const slot = data?.slots.find((s) => formatTime(s.starts_at, data.timezone) === picker.time)
+  const price = (picker.time ? slot?.price_cents : undefined) ?? summary.basePrice
   return (
     // En el móvil la barra del resumen queda fija abajo: hueco para que no tape las horas.
     <section aria-labelledby="step-time" className="grid gap-4 pb-28 sm:pb-0">
@@ -273,7 +301,7 @@ function TimeStep({ onNext, summary, ...picker }: TimeStepProps) {
         <div className="mx-auto flex max-w-2xl items-center gap-3">
           <div className="min-w-0 flex-1 text-sm" aria-live="polite">
             <p className="truncate font-medium">
-              {summary.service} · {summary.price}
+              {summary.service} · {formatMoney(price, summary.currency)}
             </p>
             <p className="truncate text-muted-foreground">
               {picker.time
@@ -281,7 +309,7 @@ function TimeStep({ onNext, summary, ...picker }: TimeStepProps) {
                 : `${summary.employee} · elige una hora`}
             </p>
           </div>
-          <Button disabled={!picker.time} onClick={onNext}>
+          <Button disabled={!picker.time} onClick={() => onNext(price)}>
             Continuar
           </Button>
         </div>

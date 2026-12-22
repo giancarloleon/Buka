@@ -1,4 +1,4 @@
-import { Clock, Pencil, Plus, Scissors, Trash2, Trophy, Users } from 'lucide-react'
+import { Clock, Pencil, Plus, Scissors, Tags, Trash2, Trophy, Users } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -11,6 +11,7 @@ import { useTenant } from '@/features/tenant/api'
 import { ApiError } from '@/shared/api/client'
 import { formatMoney } from '@/shared/lib/money'
 import { type Service, useDeleteService, useServices } from './api'
+import { RatesDialog } from './RatesDialog'
 import { ServiceFormDialog } from './ServiceFormDialog'
 import { usePageTitle } from '@/shared/lib/use-page-title'
 import { ListSkeleton } from '@/components/list-skeleton'
@@ -25,6 +26,7 @@ export function ServicesPage() {
   const [editing, setEditing] = useState<Service | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [toDelete, setToDelete] = useState<Service | null>(null)
+  const [ratesFor, setRatesFor] = useState<Service | null>(null)
   const currency = tenant?.currency ?? 'USD'
 
   const openForm = (service: Service | null) => {
@@ -110,6 +112,15 @@ export function ServicesPage() {
                   <Button
                     variant="ghost"
                     size="icon"
+                    aria-label={`Tarifas por franja de ${service.name}`}
+                    title="Tarifas por franja"
+                    onClick={() => setRatesFor(service)}
+                  >
+                    <Tags aria-hidden="true" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     aria-label={`Editar ${service.name}`}
                     onClick={() => openForm(service)}
                   >
@@ -131,6 +142,11 @@ export function ServicesPage() {
       )}
 
       <ServiceFormDialog open={formOpen} onOpenChange={setFormOpen} service={editing} currency={currency} />
+      <RatesDialog
+        service={ratesFor}
+        currency={currency}
+        onOpenChange={(open) => !open && setRatesFor(null)}
+      />
       <ConfirmDialog
         open={toDelete !== null}
         onOpenChange={(open) => !open && setToDelete(null)}

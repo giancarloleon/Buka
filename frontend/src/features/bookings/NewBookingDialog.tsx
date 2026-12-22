@@ -19,6 +19,7 @@ import { PlanLimitLink } from '@/features/billing/PlanLimitLink'
 import { useCustomers } from '@/features/customers/api'
 import { useEmployees } from '@/features/employees/api'
 import { useServices } from '@/features/services/api'
+import { useTenant } from '@/features/tenant/api'
 import { ApiError } from '@/shared/api/client'
 import { useCreateBooking } from './api'
 import { SlotPicker } from './SlotPicker'
@@ -63,6 +64,7 @@ function NewBookingForm({ initialDate, onDone }: { initialDate: string; onDone: 
   const { data: customers = [] } = useCustomers(search)
 
   const v = useVocabulary()
+  const { data: tenant } = useTenant()
   const selectedService = services.find((s) => s.id === (serviceId || bookable[0]?.id))
   const eligibleEmployees = employees.filter(
     (e) => e.is_active && selectedService?.employee_ids.includes(e.id),
@@ -161,6 +163,7 @@ function NewBookingForm({ initialDate, onDone }: { initialDate: string; onDone: 
         employeeId={employeeId || undefined}
         value={time}
         onChange={setTime}
+        priceCurrency={tenant?.currency}
       />
       {errors.starts_at && <p className="-mt-2 text-xs font-medium text-destructive">{errors.starts_at}</p>}
 

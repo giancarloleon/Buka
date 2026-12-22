@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vocabularyFor } from '@/shared/lib/vocabulary'
 import { meReply, mockApi, renderApp } from '@/test/utils'
@@ -128,5 +128,119 @@ describe('página pública de canchas', () => {
     expect(await screen.findByRole('heading', { name: '¿Qué cancha?' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cualquier cancha libre' })).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Pasos' })).toHaveTextContent('Cancha')
+  })
+})
+
+describe('tarifas por franja', () => {
+  it('edita las franjas agrupando días y guarda una por día', async () => {
+    const calls = mockApi({
+      ...panel(),
+      'GET /api/v1/tenant': {
+        status: 200,
+        body: {
+          id: 't1',
+          slug: 'golazo',
+          name: 'Canchas El Golazo',
+          business_type: 'sports_court',
+          timezone: 'America/Lima',
+          currency: 'PEN',
+          slot_interval_minutes: 15,
+          min_advance_minutes: 60,
+          max_advance_days: 60,
+          require_booking_approval: false,
+          reminders_enabled: true,
+          reminder_hours_before: 24,
+          notify_team: true,
+          customer_change_min_hours: 0,
+          customer_max_reschedules: 2,
+          created_at: '2026-12-21T00:00:00Z',
+          updated_at: '2026-12-21T00:00:00Z',
+        },
+      },
+      'GET /api/v1/services/s1/rates': {
+        status: 200,
+        body: {
+          rates: [6, 7].map((weekday) => ({
+            weekday,
+            starts_at: '08:00',
+            ends_at: '23:00',
+            price_cents: 9000,
+          })),
+        },
+      },
+      'PUT /api/v1/services/s1/rates': (body) => ({ status: 200, body }),
+    })
+    renderApp('/app/services')
+    await userEvent.click(await screen.findByRole('button', { name: 'Tarifas por franja de Fútbol 5' }))
+    const dialog = await screen.findByRole('dialog')
+    // Sábado y domingo con la misma franja: una sola fila.
+    const days = within(dialog).getByRole('group', { name: 'Días de la franja 1' })
+    expect(within(days).getByRole('button', { name: 'sábado' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(days).getByRole('button', { name: 'lunes' })).toHaveAttribute('aria-pressed', 'false')
+
+    // Nueva franja: L–V de 18:00 a 23:00; se cambia el precio.
+    await userEvent.click(within(dialog).getByRole('button', { name: /Añadir franja/ }))
+    const price = within(dialog).getAllByLabelText('Precio')[1] as HTMLInputElement
+    await userEvent.clear(price)
+    await userEvent.type(price, '95')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Guardar tarifas' }))
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+    const put = calls.find((c) => c.method === 'PUT')
+    const rates =
+      (put?.body as { rates: { weekday: number; price_cents: number }[] } | undefined)?.rates ?? []
+    expect(rates).toHaveLength(7)
+    expect(rates.filter((r) => r.price_cents === 9500).map((r) => r.weekday)).toEqual([1, 2, 3, 4, 5])
+  })
+
+  it('la página pública muestra «desde» y el precio de cada hora', async () => {
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+    mockApi({
+      'GET /api/v1/public/golazo': {
+        status: 200,
+        body: {
+          business: {
+            name: 'Canchas El Golazo',
+            slug: 'golazo',
+            business_type: 'sports_court',
+            timezone: 'America/Lima',
+            currency: 'PEN',
+            max_advance_days: 30,
+            address: null,
+            phone: null,
+          },
+          services: [{ ...futbol5, employee_ids: ['c1'], min_price_cents: 8000, max_price_cents: 9000 }],
+          employees: [{ id: 'c1', display_name: 'Cancha 1' }],
+          opening_hours: [],
+        },
+      },
+      'GET /api/v1/public/golazo/availability': {
+        status: 200,
+        body: {
+          date: tomorrow,
+          timezone: 'America/Lima',
+          slots: [
+            {
+              starts_at: '2030-01-01T22:00:00Z',
+              ends_at: '2030-01-01T23:00:00Z',
+              employee_ids: ['c1'],
+              price_cents: 8000,
+            },
+            {
+              starts_at: '2030-01-01T23:00:00Z',
+              ends_at: '2030-01-02T00:00:00Z',
+              employee_ids: ['c1'],
+              price_cents: 9000,
+            },
+          ],
+        },
+      },
+    })
+    renderApp('/b/golazo')
+    const card = await screen.findByRole('button', { name: /Fútbol 5/ })
+    expect(card).toHaveTextContent(/desde\s*80,00/)
+    await userEvent.click(card)
+    await userEvent.click(await screen.findByRole('radio', { name: /^18:00, 90,00/ }))
+    expect(screen.getByText(/Fútbol 5 · 90,00/)).toBeInTheDocument()
   })
 })

@@ -1,5 +1,6 @@
 import { useAvailability } from '@/features/availability/api'
 import { formatTime } from '@/shared/lib/datetime'
+import { formatMoney } from '@/shared/lib/money'
 import { SlotChips } from '@/components/slot-chips'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -13,6 +14,8 @@ type Props = {
   value: string
   onChange: (time: string) => void
   idPrefix: string
+  /** Muestra el precio de cada hora si cambia según la franja (no al reprogramar: el precio se conserva). */
+  priceCurrency?: string
 }
 
 /**
@@ -20,7 +23,7 @@ type Props = {
  * atender sin cita o fuera de la rejilla; el backend valida igualmente el
  * horario, los bloqueos y las demás reservas.
  */
-export function SlotPicker({ serviceId, date, employeeId, value, onChange, idPrefix }: Props) {
+export function SlotPicker({ serviceId, date, employeeId, value, onChange, idPrefix, priceCurrency }: Props) {
   const { data, isFetching } = useAvailability({
     date,
     ...(serviceId ? { serviceId } : {}),
@@ -28,6 +31,17 @@ export function SlotPicker({ serviceId, date, employeeId, value, onChange, idPre
   })
   const slots = data?.slots.map((s) => formatTime(s.starts_at, data.timezone)) ?? []
   const v = useVocabulary()
+  // Solo si hay precios distintos entre horas (tarifas por franja).
+  const distinct = new Set(data?.slots.map((s) => s.price_cents))
+  const prices =
+    priceCurrency && data && distinct.size > 1
+      ? Object.fromEntries(
+          data.slots.map((s) => [
+            formatTime(s.starts_at, data.timezone),
+            formatMoney(s.price_cents ?? 0, priceCurrency),
+          ]),
+        )
+      : undefined
 
   return (
     <div className="grid gap-2">
@@ -39,7 +53,7 @@ export function SlotPicker({ serviceId, date, employeeId, value, onChange, idPre
       ) : slots.length === 0 ? (
         <p className="text-sm text-muted-foreground">No hay horas libres ese día para clientes.</p>
       ) : (
-        <SlotChips times={slots} value={value} onChange={onChange} label="Horas libres" />
+        <SlotChips times={slots} value={value} onChange={onChange} label="Horas libres" prices={prices} />
       )}
       <div className="flex items-center gap-2">
         <Label htmlFor={`${idPrefix}-manual-time`} className="text-xs font-normal text-muted-foreground">

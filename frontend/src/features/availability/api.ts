@@ -69,7 +69,15 @@ function invalidateAgenda(queryClient: ReturnType<typeof useQueryClient>) {
 const availabilitySchema = z.object({
   date: z.string(),
   timezone: z.string(),
-  slots: z.array(z.object({ starts_at: z.string(), ends_at: z.string(), employee_ids: z.array(z.string()) })),
+  slots: z.array(
+    z.object({
+      starts_at: z.string(),
+      ends_at: z.string(),
+      employee_ids: z.array(z.string()),
+      /** Precio de empezar a esa hora (tarifa de la franja o precio base). */
+      price_cents: z.number().int().optional(),
+    }),
+  ),
 })
 export type Availability = z.infer<typeof availabilitySchema>
 
