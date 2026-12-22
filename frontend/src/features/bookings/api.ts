@@ -33,6 +33,8 @@ export const bookingSchema = z.object({
   notes: z.string().nullable(),
   cancellation_reason: z.string().nullable(),
   cancelled_at: z.string().nullable(),
+  /** Reserva fija a la que pertenece (F7.4). */
+  series_id: z.string().nullable().default(null),
   created_at: z.string(),
   updated_at: z.string(),
 })

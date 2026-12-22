@@ -17,6 +17,7 @@ import { FormAlert } from '@/features/auth/components/FormAlert'
 import { useMe, useVocabulary } from '@/features/auth/api'
 import { PlanLimitLink } from '@/features/billing/PlanLimitLink'
 import { useCustomers } from '@/features/customers/api'
+import { CustomerPicker } from '@/features/customers/CustomerPicker'
 import { useEmployees } from '@/features/employees/api'
 import { useServices } from '@/features/services/api'
 import { useTenant } from '@/features/tenant/api'
@@ -167,83 +168,18 @@ function NewBookingForm({ initialDate, onDone }: { initialDate: string; onDone: 
       />
       {errors.starts_at && <p className="-mt-2 text-xs font-medium text-destructive">{errors.starts_at}</p>}
 
-      <fieldset className="grid gap-3">
-        <legend className="mb-1 text-sm font-medium">Cliente</legend>
-        <div role="radiogroup" aria-label="Tipo de cliente" className="flex gap-2">
-          {(['existing', 'new'] as const).map((mode) => (
-            <Button
-              key={mode}
-              type="button"
-              size="sm"
-              role="radio"
-              aria-checked={customerMode === mode}
-              variant={customerMode === mode ? 'default' : 'outline'}
-              onClick={() => setCustomerMode(mode)}
-            >
-              {mode === 'existing' ? 'Cliente existente' : 'Nuevo cliente'}
-            </Button>
-          ))}
-        </div>
-        {customerMode === 'existing' ? (
-          <div className="grid gap-2">
-            <FormField label="Buscar cliente" error={errors.customer_id}>
-              <Input
-                type="search"
-                placeholder="Nombre, email o teléfono"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </FormField>
-            <ul aria-label="Resultados" className="grid max-h-40 gap-1 overflow-y-auto">
-              {customers.slice(0, 8).map((c) => (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    aria-pressed={customerId === c.id}
-                    onClick={() => setCustomerId(c.id)}
-                    className={
-                      customerId === c.id
-                        ? 'w-full rounded-md border border-primary bg-accent px-3 py-1.5 text-left text-sm'
-                        : 'w-full rounded-md border px-3 py-1.5 text-left text-sm hover:bg-accent'
-                    }
-                  >
-                    <span className="font-medium">{c.full_name}</span>
-                    {c.phone && <span className="text-muted-foreground"> · {c.phone}</span>}
-                  </button>
-                </li>
-              ))}
-              {customers.length === 0 && (
-                <li className="text-sm text-muted-foreground">Sin resultados. Crea un cliente nuevo.</li>
-              )}
-            </ul>
-          </div>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <FormField label="Nombre del cliente" error={errors['customer.full_name']}>
-                <Input
-                  value={newCustomer.full_name}
-                  onChange={(e) => setNewCustomer({ ...newCustomer, full_name: e.target.value })}
-                />
-              </FormField>
-            </div>
-            <FormField label="Teléfono" error={errors['customer.phone']}>
-              <Input
-                type="tel"
-                value={newCustomer.phone}
-                onChange={(e) => setNewCustomer({ ...newCustomer, phone: e.target.value })}
-              />
-            </FormField>
-            <FormField label="Email" error={errors['customer.email']}>
-              <Input
-                type="email"
-                value={newCustomer.email}
-                onChange={(e) => setNewCustomer({ ...newCustomer, email: e.target.value })}
-              />
-            </FormField>
-          </div>
-        )}
-      </fieldset>
+      <CustomerPicker
+        mode={customerMode}
+        onMode={setCustomerMode}
+        search={search}
+        onSearch={setSearch}
+        customers={customers}
+        customerId={customerId}
+        onCustomerId={setCustomerId}
+        newCustomer={newCustomer}
+        onNewCustomer={setNewCustomer}
+        errors={errors}
+      />
 
       <FormField label="Notas (opcional)">
         <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />

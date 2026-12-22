@@ -5,6 +5,7 @@ import { ApiError } from '@/shared/api/client'
 import { formatDateTime, formatTime } from '@/shared/lib/datetime'
 import { formatMoney } from '@/shared/lib/money'
 import { type Booking, availableActions, useChangeBookingStatus } from './api'
+import { Badge } from '@/components/ui/badge'
 import { StatusBadge } from './StatusBadge'
 
 type Props = {
@@ -54,6 +55,11 @@ export function BookingRow({
           <p className="truncate text-xs text-muted-foreground">Motivo: {b.cancellation_reason}</p>
         )}
       </div>
+      {b.series_id && (
+        <Badge variant="outline" title="Reserva fija semanal">
+          Fija
+        </Badge>
+      )}
       <StatusBadge status={b.status} />
       <div className="flex flex-wrap gap-1">
         {actions.confirm && (

@@ -339,3 +339,83 @@ describe('varias horas en una reserva online', () => {
     expect(post?.starts_at).toMatch(/T17:00$/)
   })
 })
+
+describe('reservas fijas', () => {
+  const seriesRow = {
+    id: 'sr1',
+    service_id: 's1',
+    service_name: 'Fútbol 5',
+    employee_id: 'c1',
+    employee_name: 'Cancha 1',
+    customer_id: 'cu1',
+    customer_name: 'Los Tigres',
+    first_date: '2027-01-05',
+    start_time: '20:00',
+    weeks: 8,
+    notes: null,
+    cancelled_at: null,
+    upcoming: 6,
+    next_starts_at: '2027-01-13T01:00:00Z',
+    created_at: '2026-12-22T00:00:00Z',
+  }
+
+  it('lista las series y cancela una tras confirmar', async () => {
+    const calls = mockApi({
+      ...panel(),
+      'GET /api/v1/booking-series': { status: 200, body: [seriesRow] },
+      'POST /api/v1/booking-series/sr1/cancel': { status: 200, body: { cancelled: 6 } },
+    })
+    renderApp('/app/agenda/fijas')
+    expect(await screen.findByText('Los Tigres')).toBeInTheDocument()
+    expect(screen.getByText(/Cada martes a las 20:00 · Fútbol 5 en Cancha 1 · 8 semanas/)).toBeInTheDocument()
+    expect(screen.getByText(/quedan 6/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar serie' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Se anularán las 6 fechas')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancelar serie' }))
+    await waitFor(() => expect(calls.some((c) => c.path === '/api/v1/booking-series/sr1/cancel')).toBe(true))
+  })
+
+  it('comprueba las fechas, marca las ocupadas y crea las libres', async () => {
+    const calls = mockApi({
+      ...panel(),
+      'GET /api/v1/booking-series': { status: 200, body: [] },
+      'GET /api/v1/customers': { status: 200, body: [] },
+      'POST /api/v1/booking-series/preview': {
+        status: 200,
+        body: {
+          dates: [
+            { date: '2027-01-05', available: true, reason: null },
+            { date: '2027-01-12', available: false, reason: 'Ese horario ya no está disponible' },
+            { date: '2027-01-19', available: true, reason: null },
+          ],
+        },
+      },
+      'POST /api/v1/booking-series': {
+        status: 201,
+        body: { id: 'sr1', created: ['2027-01-05', '2027-01-19'], skipped: [] },
+      },
+    })
+    renderApp('/app/agenda/fijas')
+    await userEvent.click(await screen.findByRole('button', { name: /Nueva reserva fija/ }))
+    const dialog = await screen.findByRole('dialog')
+    const create = within(dialog).getByRole('button', { name: /^Crear/ })
+    expect(create).toBeDisabled()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Comprobar fechas' }))
+    expect(
+      await within(dialog).findByText('2 de 3 fechas libres; las demás se saltarán.'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText(/Ese horario ya no está disponible/)).toBeInTheDocument()
+
+    await userEvent.type(within(dialog).getByLabelText('Nombre del cliente'), 'Los Tigres')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Crear 2 reservas' }))
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === 'POST' && c.path === '/api/v1/booking-series')).toBe(true),
+    )
+    const body = calls.find((c) => c.method === 'POST' && c.path === '/api/v1/booking-series')
+      ?.body as Record<string, unknown>
+    expect(body).toMatchObject({ service_id: 's1', employee_id: 'c1', start_time: '20:00', weeks: 8 })
+    expect(body.customer).toMatchObject({ full_name: 'Los Tigres' })
+  })
+})

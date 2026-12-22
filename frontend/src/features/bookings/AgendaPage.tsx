@@ -1,8 +1,9 @@
-import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, Repeat } from 'lucide-react'
 import { useState } from 'react'
 import { EmptyState } from '@/components/empty-state'
 import { UnlinkedNotice } from '@/components/unlinked-notice'
 import { useIsUnlinkedEmployee } from '@/features/auth/api'
+import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormAlert } from '@/features/auth/components/FormAlert'
@@ -53,10 +54,18 @@ function Agenda({ timezone }: { timezone: string }) {
           <h1 className="text-2xl font-semibold tracking-tight">Agenda</h1>
           <p className="text-sm text-muted-foreground first-letter:uppercase">{formatLongDate(date)}</p>
         </div>
-        <Button onClick={() => setCreating(true)}>
-          <Plus aria-hidden="true" />
-          Nueva reserva
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link to="/app/agenda/fijas">
+              <Repeat aria-hidden="true" />
+              Reservas fijas
+            </Link>
+          </Button>
+          <Button onClick={() => setCreating(true)}>
+            <Plus aria-hidden="true" />
+            Nueva reserva
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
