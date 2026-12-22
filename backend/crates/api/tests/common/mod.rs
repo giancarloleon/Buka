@@ -62,7 +62,7 @@ impl TestApp {
 
     /// Ejecuta un ciclo del proceso de notificaciones (en producción corre solo).
     pub async fn deliver(&self) -> TickReport {
-        worker::tick(&self.state.db, &self.state.mailer, &self.state.config.app_public_url)
+        worker::tick(&self.state.db, &self.state.mailer, &self.state.config)
             .await
             .expect("ciclo de notificaciones")
     }

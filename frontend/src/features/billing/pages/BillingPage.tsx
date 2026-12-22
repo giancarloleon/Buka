@@ -26,10 +26,12 @@ function summary(b: Billing): string {
   switch (b.status) {
     case 'trialing': {
       const days = b.trial_days_left ?? 0
-      return `Te ${days === 1 ? 'queda 1 día' : `quedan ${days} días`} de prueba de Pro (hasta el ${until}). Después pasarás al plan Free si no activas Pro; no se borra ningún dato.`
+      return `Te ${days === 1 ? 'queda 1 día' : `quedan ${days} días`} de prueba de Pro (hasta el ${until}). Después pasarás al plan Free si no activas Pro; no se borra ningún dato. Te avisaremos por email 3 días antes.`
     }
     case 'active':
-      return until ? `Pro activo hasta el ${until}.` : 'Pro activo, sin fecha de fin.'
+      return until
+        ? `Pro activo hasta el ${until}. Te avisaremos por email 3 días antes de que venza.`
+        : 'Pro activo, sin fecha de fin.'
     case 'expired':
       return `Tu periodo Pro terminó el ${until}. Ahora tienes los límites del plan Free; tus datos siguen intactos.`
     case 'free':

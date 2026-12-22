@@ -66,6 +66,15 @@ impl Subscription {
         if self.status(now) != Status::Trialing {
             return None;
         }
+        self.pro_days_left(now)
+    }
+
+    /// Días que quedan del periodo Pro vigente (prueba o pagado), redondeando hacia
+    /// arriba. `None` si no hay un Pro con fecha de fin en curso.
+    pub fn pro_days_left(&self, now: DateTime<Utc>) -> Option<i64> {
+        if !self.pro_in_force(now) {
+            return None;
+        }
         let seconds = (self.pro_until? - now).num_seconds();
         Some((seconds + 86_399) / 86_400)
     }
@@ -157,6 +166,13 @@ mod tests {
         assert_eq!(sub.trial_days_left(at(2027, 1, 15, 11)), Some(1));
         assert_eq!(sub.trial_days_left(at(2027, 1, 15, 12)), None);
         assert_eq!(pro(Some(at(2027, 1, 15, 12)), false).trial_days_left(at(2027, 1, 1, 0)), None);
+        // Fuera de la prueba también se cuentan los días del periodo pagado.
+        assert_eq!(
+            pro(Some(at(2027, 1, 15, 12)), false).pro_days_left(at(2027, 1, 13, 12)),
+            Some(2)
+        );
+        assert_eq!(pro(None, false).pro_days_left(at(2027, 1, 1, 0)), None);
+        assert_eq!(Subscription::free().pro_days_left(at(2027, 1, 1, 0)), None);
     }
 
     #[test]

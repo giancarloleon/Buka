@@ -322,7 +322,8 @@ async fn reminders_are_a_pro_feature(pool: PgPool) {
     owner.patch("/api/v1/tenant", json!({"reminder_hours_before": 72})).await;
 
     let report = app.deliver().await;
-    assert_eq!((report.reminders, report.sent), (0, 1), "solo la confirmación");
+    // La confirmación de la reserva y el aviso de que la prueba terminó; ningún recordatorio.
+    assert_eq!((report.reminders, report.sent, report.plan_notices), (0, 2, 1));
     assert_eq!(app.deliver().await.reminders, 0);
 
     // Al volver a Pro, el recordatorio pendiente sale.
@@ -433,4 +434,93 @@ async fn plans_are_isolated_per_business(pool: PgPool) {
         .execute(&mut *tx)
         .await;
     assert!(update.is_err(), "sin permiso de UPDATE");
+}
+
+// --- Avisos del fin del plan ----------------------------------------------------------
+
+/// Mueve el fin del periodo Pro a `now() + <offset>` (p. ej. '2 days', '-1 hour').
+async fn set_until(pool: &PgPool, tenant: Uuid, offset: &str) {
+    sqlx::query("UPDATE subscriptions SET pro_until = now() + $2::interval WHERE tenant_id = $1")
+        .bind(tenant)
+        .bind(offset)
+        .execute(pool)
+        .await
+        .expect("fin del periodo");
+}
+
+fn recipients(emails: &[api::mail::Email]) -> Vec<String> {
+    let mut to: Vec<String> = emails.iter().map(|e| e.to.clone()).collect();
+    to.sort();
+    to
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn managers_are_told_once_before_the_trial_ends(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let mut owner = app.client();
+    let s = setup(&mut owner, "centro").await;
+    let tenant = s.tenant.to_string();
+    insert_member(&pool, &tenant, "admin@example.com", "admin").await;
+    insert_member(&pool, &tenant, "staff@example.com", "employee").await;
+
+    // Con 14 días por delante, nada.
+    assert_eq!(app.deliver().await.plan_notices, 0);
+
+    set_until(&pool, s.tenant, "2 days 1 hour").await;
+    let emails = app.deliver_emails().await;
+    assert_eq!(recipients(&emails), ["admin@example.com", "centro@example.com"], "no a empleados");
+    assert_eq!(emails[0].subject, "Barbería Centro: tu prueba de Pro termina en 3 días");
+    assert!(emails[0].text.contains("http://app.test/app/billing"));
+    assert!(emails[0].text.contains("S/ 49,00 al mes"));
+    assert_eq!(app.deliver().await.plan_notices, 0, "una vez por periodo");
+
+    // Pagado y renovado: el aviso vuelve a tocar al final del periodo nuevo.
+    run_cli(&pool, "activate --tenant centro --months 1").await.expect("activar");
+    assert_eq!(app.deliver().await.plan_notices, 0);
+    set_until(&pool, s.tenant, "1 day").await;
+    let emails = app.deliver_emails().await;
+    assert_eq!(emails.len(), 2);
+    assert!(emails[0].subject.ends_with("tu plan Pro vence mañana"), "{}", emails[0].subject);
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn managers_are_told_when_the_period_ends(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let mut owner = app.client();
+    let s = setup(&mut owner, "centro").await;
+
+    set_until(&pool, s.tenant, "-1 hour").await;
+    let emails = app.deliver_emails().await;
+    assert_eq!(recipients(&emails), ["centro@example.com"]);
+    assert_eq!(emails[0].subject, "Barbería Centro ha pasado al plan Free");
+    assert!(emails[0].text.contains("Tus datos siguen intactos"));
+    assert_eq!(app.deliver().await.plan_notices, 0);
+
+    // De un periodo que terminó hace mucho no se avisa (p. ej. al desplegar).
+    let mut other = app.client();
+    let o = setup(&mut other, "norte").await;
+    set_until(&pool, o.tenant, "-10 days").await;
+    assert_eq!(app.deliver().await.plan_notices, 0);
+    // Pro sin fin (empresas anteriores a los planes) o Free: nunca.
+    sqlx::query("UPDATE subscriptions SET pro_until = NULL, trial = false WHERE tenant_id = $1")
+        .bind(o.tenant)
+        .execute(&pool)
+        .await
+        .expect("sin fin");
+    assert_eq!(app.deliver().await.plan_notices, 0);
+}
+
+#[sqlx::test(migrator = "api::db::MIGRATOR")]
+async fn a_queued_notice_is_dropped_if_the_plan_was_renewed(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let mut owner = app.client();
+    let s = setup(&mut owner, "centro").await;
+    set_until(&pool, s.tenant, "1 day").await;
+
+    // Se encola, pero antes de enviarlo el operador renueva Pro.
+    assert_eq!(api::modules::billing::notices::enqueue_due(&pool).await.expect("encolar"), 1);
+    run_cli(&pool, "activate --tenant centro --months 1").await.expect("activar");
+    let report = app.deliver().await;
+    assert_eq!((report.sent, report.skipped), (0, 1), "{report:?}");
+    assert_eq!(app.sent_emails(), 0);
 }

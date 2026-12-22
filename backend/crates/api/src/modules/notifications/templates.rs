@@ -54,9 +54,11 @@ pub fn customer(kind: Kind, b: &BookingInfo, manage_url: Option<&str>) -> Messag
             "Te recordamos tu próxima cita.",
         ),
         // No son correos al cliente; `worker` nunca llega aquí con ellos.
-        Kind::TeamBookingCreated | Kind::TeamBookingCancelled | Kind::TeamBookingRescheduled => {
-            (b.business_name.clone(), "Aviso de reserva.")
-        }
+        Kind::TeamBookingCreated
+        | Kind::TeamBookingCancelled
+        | Kind::TeamBookingRescheduled
+        | Kind::PlanEnding
+        | Kind::PlanEnded => (b.business_name.clone(), "Aviso de reserva."),
     };
     let link = match manage_url {
         Some(url) => format!("\n\nPara ver, cambiar o cancelar tu reserva:\n{url}"),

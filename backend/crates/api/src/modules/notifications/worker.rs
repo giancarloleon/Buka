@@ -1,7 +1,7 @@
 //! Proceso en segundo plano que genera los recordatorios y entrega la cola.
 //!
 //! Corre dentro de la API (`main.rs`). Cada vuelta:
-//! 1. encola los recordatorios que ya tocan;
+//! 1. encola los recordatorios que ya tocan y los avisos del fin del plan;
 //! 2. reclama notificaciones pendientes, redacta cada correo con los datos del
 //!    momento y lo envía. Si falla, lo reintenta más tarde (hasta `MAX_ATTEMPTS`).
 //!
@@ -19,9 +19,11 @@ use super::{
     templates,
 };
 use crate::{
+    config::Config,
     db,
     error::AppResult,
     mail::{Email, Mailer},
+    modules::billing,
     state::AppState,
 };
 
@@ -39,7 +41,7 @@ pub async fn run(state: AppState) {
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         interval.tick().await;
-        if let Err(e) = tick(&state.db, &state.mailer, &state.config.app_public_url).await {
+        if let Err(e) = tick(&state.db, &state.mailer, &state.config).await {
             tracing::error!(error = %e, "notificaciones: fallo en el ciclo");
         }
     }
@@ -48,19 +50,25 @@ pub async fn run(state: AppState) {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct TickReport {
     pub reminders: usize,
+    /// Avisos del fin de la prueba o del periodo Pro encolados (uno por destinatario).
+    pub plan_notices: usize,
     pub sent: usize,
     pub skipped: usize,
     pub failed: usize,
 }
 
 /// Un ciclo completo. Público para que los tests lo ejecuten a demanda.
-pub async fn tick(pool: &PgPool, mailer: &Mailer, public_url: &str) -> AppResult<TickReport> {
-    let mut report = TickReport { reminders: enqueue_reminders(pool).await?, ..Default::default() };
+pub async fn tick(pool: &PgPool, mailer: &Mailer, config: &Config) -> AppResult<TickReport> {
+    let mut report = TickReport {
+        reminders: enqueue_reminders(pool).await?,
+        plan_notices: billing::notices::enqueue_due(pool).await?,
+        ..Default::default()
+    };
     for _ in 0..MAX_BATCHES {
         let claimed = repo::claim_due(pool, BATCH).await?;
         let done = (claimed.len() as i64) < BATCH;
         for n in claimed {
-            match deliver(pool, mailer, public_url, &n).await {
+            match deliver(pool, mailer, config, &n).await {
                 Ok(Outcome::Sent) => report.sent += 1,
                 Ok(Outcome::Skipped) => report.skipped += 1,
                 Ok(Outcome::Failed) => report.failed += 1,
@@ -104,11 +112,17 @@ enum Outcome {
 async fn deliver(
     pool: &PgPool,
     mailer: &Mailer,
-    public_url: &str,
+    config: &Config,
     n: &Claimed,
 ) -> AppResult<Outcome> {
     let mut tx = db::begin_tenant_tx(pool, n.tenant_id).await?;
-    let Some(email) = prepare(&mut tx, public_url, n).await? else {
+    let email = match (n.kind.is_plan(), n.recipient_user_id) {
+        (true, Some(user_id)) => {
+            billing::notices::prepare(&mut tx, config, n.kind, n.tenant_id, user_id).await?
+        }
+        _ => prepare(&mut tx, &config.app_public_url, n).await?,
+    };
+    let Some(email) = email else {
         repo::mark_skipped(&mut tx, n.tenant_id, n.id).await?;
         tx.commit().await?;
         return Ok(Outcome::Skipped);
@@ -153,7 +167,10 @@ async fn prepare(
     public_url: &str,
     n: &Claimed,
 ) -> AppResult<Option<Email>> {
-    let Some(info) = repo::booking_info(conn, n.tenant_id, n.booking_id).await? else {
+    let Some(booking_id) = n.booking_id else {
+        return Ok(None);
+    };
+    let Some(info) = repo::booking_info(conn, n.tenant_id, booking_id).await? else {
         return Ok(None);
     };
 
@@ -177,11 +194,10 @@ async fn prepare(
     let manage_url = match n.kind {
         Kind::BookingCancelled => None,
         _ => {
-            let token = new_booking_link(conn, n.tenant_id, n.booking_id).await?;
+            let token = new_booking_link(conn, n.tenant_id, booking_id).await?;
             Some(format!(
-                "{public_url}/b/{slug}/reserva/{id}?token={token}",
+                "{public_url}/b/{slug}/reserva/{booking_id}?token={token}",
                 slug = info.slug,
-                id = n.booking_id
             ))
         }
     };

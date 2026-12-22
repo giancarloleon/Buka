@@ -157,7 +157,8 @@ const LEASE_MINUTES: i32 = 10;
 pub struct Claimed {
     pub id: Uuid,
     pub tenant_id: Uuid,
-    pub booking_id: Uuid,
+    /// `None` en los avisos del plan (`Kind::is_plan`).
+    pub booking_id: Option<Uuid>,
     pub kind: Kind,
     pub recipient_user_id: Option<Uuid>,
     pub attempts: i32,

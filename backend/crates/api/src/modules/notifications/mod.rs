@@ -1,4 +1,5 @@
-//! Notificaciones por email de las reservas.
+//! Notificaciones por email: de las reservas y, desde la F6.3, del plan del negocio
+//! (`billing::notices`).
 //!
 //! Los avisos se guardan en la tabla `notifications` **en la misma transacción**
 //! que el cambio de la reserva ("transactional outbox"): si la reserva se guarda,
@@ -33,6 +34,17 @@ pub enum Kind {
     TeamBookingCreated,
     TeamBookingCancelled,
     TeamBookingRescheduled,
+    /// Al equipo gestor: la prueba o el periodo Pro terminan pronto (sin reserva).
+    PlanEnding,
+    /// Al equipo gestor: la prueba o el periodo Pro han terminado (sin reserva).
+    PlanEnded,
+}
+
+impl Kind {
+    /// Avisos del plan del negocio: no van ligados a una reserva.
+    pub fn is_plan(self) -> bool {
+        matches!(self, Kind::PlanEnding | Kind::PlanEnded)
+    }
 }
 
 /// Quién hizo el cambio: decide a quién se avisa.
